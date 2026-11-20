@@ -68,7 +68,6 @@ export default function SetupClient({ companyId }: { companyId: string }) {
       const { data: bankRows } = await supabase.from("banks").select("id, name, kind").order("name");
       setBanks((bankRows as Bank[]) ?? []);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId, router]);
 
   function banksFor(kind: Kind) {
