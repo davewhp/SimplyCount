@@ -85,8 +85,9 @@ export default function DashboardPage() {
 
   async function handleSignOut() {
     const supabase = createSupabaseBrowserClient();
-    await supabase.auth.signOut();
-    router.push("/login");
+    // scope "local" cierra la sesión de este navegador; luego recargamos para limpiar todo el estado
+    await supabase.auth.signOut({ scope: "local" });
+    window.location.assign("/login");
   }
 
   return (
