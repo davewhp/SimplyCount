@@ -32,13 +32,19 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) {
         router.replace("/login");
-      } else {
-        setEmail(data.user.email ?? "");
-        loadCompanies();
+        return;
       }
+      // Si la cuenta tiene 2FA, la sesión debe estar verificada (aal2) para entrar
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+        router.replace("/login");
+        return;
+      }
+      setEmail(data.user.email ?? "");
+      loadCompanies();
     });
   }, [router]);
 
@@ -87,9 +93,14 @@ export default function DashboardPage() {
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Mis empresas</h1>
-        <button type="button" onClick={handleSignOut} className="rounded border px-3 py-1">
-          Salir
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => router.push("/security")} className="rounded border px-3 py-1">
+            Seguridad
+          </button>
+          <button type="button" onClick={handleSignOut} className="rounded border px-3 py-1">
+            Salir
+          </button>
+        </div>
       </header>
 
       {email && <p className="text-sm text-gray-600">Sesión: {email}</p>}

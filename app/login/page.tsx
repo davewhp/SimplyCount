@@ -11,43 +11,116 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  // Si la cuenta tiene 2FA, guardamos el factor y mostramos el paso del código
+  const [totpFactorId, setTotpFactorId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    setLoading(true);
+
+    const supabase = createSupabaseBrowserClient();
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+    if (signInError) {
+      setLoading(false);
+      // Mensaje genérico a propósito: no revelamos si el correo existe.
+      setError("Correo o contraseña incorrectos.");
+      return;
+    }
+
+    // ¿La cuenta requiere un segundo factor?
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+      const { data: factors } = await supabase.auth.mfa.listFactors();
+      const totp = (factors?.totp ?? []).find((f) => f.status === "verified");
+      setLoading(false);
+      if (!totp) {
+        setError("No se encontró un factor de verificación. Contacta a soporte.");
+        return;
+      }
+      setTotpFactorId(totp.id);
+      return;
+    }
+
+    setLoading(false);
+    router.push("/dashboard");
+  }
+
+  async function handleSignUp(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setMessage(null);
 
-    if (mode === "signup" && password.length < MIN_PASSWORD_LENGTH) {
+    if (password.length < MIN_PASSWORD_LENGTH) {
       setError(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       return;
     }
 
     setLoading(true);
     const supabase = createSupabaseBrowserClient();
-
-    if (mode === "signup") {
-      const { error: signUpError } = await supabase.auth.signUp({ email, password });
-      setLoading(false);
-      if (signUpError) {
-        setError(signUpError.message);
-        return;
-      }
-      setMessage("Revisa tu correo y confirma tu cuenta antes de iniciar sesión.");
-      setMode("signin");
+    const { error: signUpError } = await supabase.auth.signUp({ email, password });
+    setLoading(false);
+    if (signUpError) {
+      setError(signUpError.message);
       return;
     }
+    setMessage("Revisa tu correo y confirma tu cuenta antes de iniciar sesión.");
+    setMode("signin");
+  }
 
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+  async function handleVerifyTotp(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!totpFactorId) return;
+    setError(null);
+    setLoading(true);
+
+    const supabase = createSupabaseBrowserClient();
+    const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({
+      factorId: totpFactorId,
+      code: totpCode,
+    });
     setLoading(false);
-    if (signInError) {
-      // Mensaje genérico a propósito: no revelamos si el correo existe.
-      setError("Correo o contraseña incorrectos.");
+    if (verifyError) {
+      setError("Código incorrecto o vencido. Revisa tu app de autenticación e intenta de nuevo.");
       return;
     }
     router.push("/dashboard");
+  }
+
+  if (totpFactorId) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
+        <h1 className="text-2xl font-semibold">Verificación en dos pasos</h1>
+        <p className="text-gray-600">Ingresa el código de 6 dígitos de tu app de autenticación.</p>
+        <form onSubmit={handleVerifyTotp} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1">
+            Código
+            <input
+              required
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              autoComplete="one-time-code"
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value)}
+              className="rounded border px-3 py-2 tracking-widest"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={loading}
+            className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+          >
+            {loading ? "Verificando..." : "Verificar"}
+          </button>
+        </form>
+        {error && <p className="text-red-700">{error}</p>}
+      </main>
+    );
   }
 
   return (
@@ -71,7 +144,7 @@ export default function LoginPage() {
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <form onSubmit={mode === "signin" ? handleSignIn : handleSignUp} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           Correo
           <input
