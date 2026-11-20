@@ -132,7 +132,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-8 p-6">
+    <main className="sc-page gap-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">Configuración inicial</h1>
         <p className="text-gray-600">
@@ -148,7 +148,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
             required
             value={cutoff}
             onChange={(e) => setCutoff(e.target.value)}
-            className="rounded border px-3 py-2"
+            className="sc-input"
           />
           <span className="text-sm text-gray-600">Debe ser anterior a hoy.</span>
         </label>
@@ -156,13 +156,13 @@ export default function SetupClient({ companyId }: { companyId: string }) {
         <div className="flex flex-col gap-4">
           <h2 className="text-lg font-medium">Cuentas de tesorería</h2>
           {accounts.map((a, index) => (
-            <div key={a.key} className="grid gap-3 rounded border p-3 sm:grid-cols-2">
+            <div key={a.key} className="sc-card grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
                 Tipo
                 <select
                   value={a.kind}
                   onChange={(e) => updateAccount(a.key, { kind: e.target.value as Kind, bankId: "" })}
-                  className="rounded border px-3 py-2"
+                  className="sc-input"
                 >
                   {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
                     <option key={k} value={k}>
@@ -177,7 +177,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
                   <select
                     value={a.bankId}
                     onChange={(e) => updateAccount(a.key, { bankId: e.target.value })}
-                    className="rounded border px-3 py-2"
+                    className="sc-input"
                   >
                     <option value="">Selecciona...</option>
                     {banksFor(a.kind).map((b) => (
@@ -194,7 +194,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
                   value={a.name}
                   onChange={(e) => updateAccount(a.key, { name: e.target.value })}
                   placeholder={index === 0 ? "Caja principal" : "Nombre de la cuenta"}
-                  className="rounded border px-3 py-2"
+                  className="sc-input"
                 />
               </label>
               {a.kind !== "caja" && (
@@ -206,7 +206,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
                     maxLength={4}
                     value={a.last4}
                     onChange={(e) => updateAccount(a.key, { last4: e.target.value })}
-                    className="rounded border px-3 py-2"
+                    className="sc-input"
                   />
                 </label>
               )}
@@ -218,14 +218,14 @@ export default function SetupClient({ companyId }: { companyId: string }) {
                   step="0.01"
                   value={a.balance}
                   onChange={(e) => updateAccount(a.key, { balance: e.target.value })}
-                  className="rounded border px-3 py-2"
+                  className="sc-input"
                 />
               </label>
               {accounts.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setAccounts((prev) => prev.filter((x) => x.key !== a.key))}
-                  className="rounded border px-3 py-2 sm:col-span-2"
+                  className="sc-input sm:col-span-2"
                 >
                   Quitar cuenta
                 </button>
@@ -233,7 +233,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
             </div>
           ))}
 
-          <button type="button" onClick={addAccount} className="rounded border px-3 py-2">
+          <button type="button" onClick={addAccount} className="sc-input">
             Agregar otra cuenta
           </button>
           <p className="text-sm text-gray-600">Total de saldos: {money.format(total / 100)}</p>
@@ -242,7 +242,7 @@ export default function SetupClient({ companyId }: { companyId: string }) {
         <button
           type="submit"
           disabled={saving}
-          className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+          className="sc-btn-primary"
         >
           {saving ? "Guardando..." : "Completar configuración"}
         </button>

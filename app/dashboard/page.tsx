@@ -16,6 +16,7 @@ export default function DashboardPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [quota, setQuota] = useState<{ allowed: number; used: number } | null>(null);
 
   // RLS filtra solo las empresas a las que pertenece el usuario
   async function loadCompanies() {
@@ -29,6 +30,9 @@ export default function DashboardPage() {
       return;
     }
     setCompanies((data as Company[]) ?? []);
+
+    const { data: q } = await supabase.rpc("my_company_quota");
+    if (q) setQuota(q as { allowed: number; used: number });
   }
 
   useEffect(() => {
@@ -87,32 +91,33 @@ export default function DashboardPage() {
 
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Mis empresas</h1>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => router.push("/security")} className="rounded border px-3 py-1">
-            Seguridad
-          </button>
-          {/* El cierre se hace en el servidor (route handler), que borra las cookies de sesión */}
-          <form action="/auth/signout" method="post">
-            <button type="submit" className="rounded border px-3 py-1">
-              Salir
-            </button>
-          </form>
-        </div>
+    <main className="sc-page gap-6">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-3xl">Mis empresas</h1>
+        {email && <p className="text-sm text-gray-600">Sesión: {email}</p>}
       </header>
 
-      {email && <p className="text-sm text-gray-600">Sesión: {email}</p>}
+      {quota && (
+        <section className="sc-card flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm">
+            Empresas en uso: <strong>{quota.used}</strong> de <strong>{quota.allowed}</strong> incluidas en tu cuenta.
+          </p>
+          {quota.used >= quota.allowed && (
+            <p className="text-sm text-gray-700">
+              Una empresa adicional cuesta <strong>$50.000 COP</strong>, pago único. El cobro en línea se activa próximamente.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Empresas</h2>
+        <h2 className="text-xl">Empresas</h2>
         {companies.length === 0 ? (
           <p className="text-gray-600">Aún no tienes empresas.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {companies.map((c) => (
-              <li key={c.id} className="flex items-center justify-between rounded border px-3 py-2">
+              <li key={c.id} className="sc-card flex items-center justify-between">
                 <div>
                   <span className="font-medium">{c.name}</span>
                   <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
@@ -121,15 +126,15 @@ export default function DashboardPage() {
                   {!c.setup_completed && (
                     <Link
                       href={`/companies/${c.id}/setup`}
-                      className="rounded bg-yellow-100 px-3 py-1 text-sm text-yellow-900"
+                      className="sc-btn-warn text-sm"
                     >
                       Configurar
                     </Link>
                   )}
-                  <Link href={`/companies/${c.id}/treasury`} className="rounded border px-3 py-1 text-sm">
+                  <Link href={`/companies/${c.id}/treasury`} className="sc-btn text-sm">
                     Tesorería
                   </Link>
-                  <Link href={`/companies/${c.id}/entries`} className="rounded border px-3 py-1 text-sm">
+                  <Link href={`/companies/${c.id}/entries`} className="sc-btn text-sm">
                     Asientos
                   </Link>
                 </div>
@@ -140,7 +145,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Crear empresa</h2>
+        <h2 className="text-xl">Crear empresa</h2>
         <form onSubmit={handleCreateCompany} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
             Nombre de la empresa
@@ -148,7 +153,7 @@ export default function DashboardPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -157,13 +162,13 @@ export default function DashboardPage() {
               required
               value={nit}
               onChange={(e) => setNit(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           <button
             type="submit"
-            disabled={loading}
-            className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+            disabled={loading || (quota !== null && quota.used >= quota.allowed)}
+            className="sc-btn-primary"
           >
             {loading ? "Creando..." : "Crear empresa"}
           </button>

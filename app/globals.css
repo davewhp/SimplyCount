@@ -1,26 +1,253 @@
 @import "tailwindcss";
 
+/* Sistema visual SimplyCount: sobrio, de líneas rectas, sin esquinas redondeadas. */
+
+/* Todas las esquinas en 0: anula el redondeo de Tailwind en toda la app */
+@theme {
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
+  --font-serif: Georgia, "Times New Roman", serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --navy: #14213a;
+  --navy-2: #1d2f52;
+  --bronze: #9a7a3c;
+  --paper: #f3f1ec;
+  --ink: #1d2433;
+  --muted: #5d6676;
+  --line: #d3d8e0;
+  --danger: #8a1f1f;
+  --ok: #1f5c3a;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--paper);
+  background-image: url("/patron-plano.svg");
+  color: var(--ink);
+  font-family: "Segoe UI", Roboto, Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+  font-family: var(--font-serif);
+  letter-spacing: 0.01em;
+  color: var(--navy);
+}
+
+/* Botones: rectos, con borde, sin sombras ni animaciones llamativas */
+.sc-btn,
+.sc-btn-primary,
+.sc-btn-warn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.9rem;
+  border: 1px solid var(--navy);
+  background: #ffffff;
+  color: var(--navy);
+  cursor: pointer;
+  text-decoration: none;
+}
+.sc-btn:hover:not(:disabled) {
+  background: var(--navy);
+  color: #ffffff;
+}
+.sc-btn-primary {
+  background: var(--navy);
+  color: #ffffff;
+}
+.sc-btn-primary:hover:not(:disabled) {
+  background: var(--navy-2);
+}
+.sc-btn-warn {
+  border-color: var(--bronze);
+  color: #5c4618;
+  background: #f7f0e1;
+}
+.sc-btn:disabled,
+.sc-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Campos de formulario */
+.sc-input,
+input.sc-input,
+select.sc-input {
+  border: 1px solid #9aa4b2;
+  background: #ffffff;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.sc-input:focus {
+  outline: 2px solid var(--navy-2);
+  outline-offset: 0;
+}
+
+/* Tarjetas y bloques */
+.sc-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  padding: 1rem;
+}
+.sc-alert {
+  border-left: 4px solid var(--bronze);
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #fbf7ee;
+  padding: 0.85rem 1rem;
+  color: #4a3a17;
+}
+.sc-tag {
+  display: inline-block;
+  border: 1px solid var(--line);
+  background: #eef1f5;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  color: var(--navy);
+}
+
+/* Página con menú lateral */
+.sc-shell {
+  display: flex;
+  min-height: 100vh;
+}
+.sc-side {
+  width: 244px;
+  flex-shrink: 0;
+  background: var(--navy);
+  color: #e9edf3;
+  display: flex;
+  flex-direction: column;
+  border-right: 3px solid var(--bronze);
+}
+.sc-side-brand {
+  padding: 1.4rem 1.2rem 1.1rem;
+  border-bottom: 1px solid #2c3f63;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+}
+.sc-side-brand small {
+  display: block;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.72rem;
+  color: #aab6cb;
+  letter-spacing: 0.02em;
+  margin-top: 0.2rem;
+}
+.sc-side nav {
+  display: flex;
+  flex-direction: column;
+  padding: 0.6rem 0;
+  flex: 1;
+}
+.sc-side nav a {
+  padding: 0.6rem 1.2rem;
+  color: #d5dce8;
+  text-decoration: none;
+  font-size: 0.92rem;
+  border-left: 3px solid transparent;
+}
+.sc-side nav a:hover {
+  background: var(--navy-2);
+  color: #ffffff;
+}
+.sc-side nav a[aria-current="page"] {
+  background: var(--navy-2);
+  color: #ffffff;
+  border-left-color: var(--bronze);
+}
+.sc-side-foot {
+  padding: 1rem 1.2rem;
+  border-top: 1px solid #2c3f63;
+  font-size: 0.8rem;
+  color: #aab6cb;
+}
+.sc-main {
+  flex: 1;
+  min-width: 0;
+  padding: 2rem 2.5rem 3rem;
+}
+.sc-page {
+  max-width: 64rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* Tablas */
+table {
+  border-collapse: collapse;
+}
+th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom: 2px solid var(--navy);
+}
+td,
+th {
+  padding: 0.5rem 0.4rem;
+}
+tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Pantallas de acceso: panel de imagen + formulario */
+.sc-auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 900px) {
+  .sc-auth {
+    grid-template-columns: 1.1fr 1fr;
+  }
+}
+.sc-auth-hero {
+  background: var(--navy) url("/hero-columnas.svg") center / cover no-repeat;
+  color: #f4f1ea;
+  padding: 3rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sc-auth-hero h2 {
+  font-family: var(--font-serif);
+  color: #ffffff;
+  font-size: 2.2rem;
+  line-height: 1.2;
+}
+.sc-auth-form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem;
+}
+
+/* Botón de cierre de sesión dentro del menú lateral */
+.sc-side-foot button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #d5dce8;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

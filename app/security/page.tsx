@@ -71,10 +71,10 @@ export default function SecurityPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 p-6">
+    <main className="sc-page gap-6">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Seguridad</h1>
-        <button type="button" onClick={() => router.push("/dashboard")} className="rounded border px-3 py-1">
+        <button type="button" onClick={() => router.push("/dashboard")} className="sc-btn">
           Volver
         </button>
       </header>
@@ -95,7 +95,7 @@ export default function SecurityPage() {
               type="button"
               onClick={handleStartEnroll}
               disabled={loading}
-              className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+              className="sc-btn-primary"
             >
               {loading ? "Preparando..." : "Activar 2FA"}
             </button>
@@ -124,12 +124,12 @@ export default function SecurityPage() {
               autoComplete="one-time-code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="rounded border px-3 py-2 tracking-widest"
+              className="sc-input tracking-widest"
             />
             <button
               type="submit"
               disabled={loading}
-              className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+              className="sc-btn-primary"
             >
               {loading ? "Verificando..." : "Confirmar y activar"}
             </button>

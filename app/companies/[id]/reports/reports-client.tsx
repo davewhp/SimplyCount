@@ -93,10 +93,10 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
   }, [companyId, router]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-8 p-6">
+    <main className="sc-page gap-8">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Balance de prueba</h1>
-        <Link href={`/companies/${companyId}/entries`} className="rounded border px-3 py-1">
+        <Link href={`/companies/${companyId}/entries`} className="sc-btn">
           Asientos
         </Link>
       </header>
@@ -109,14 +109,14 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           <button
             type="button"
             onClick={() => loadTrialBalance(dateTo)}
             disabled={loading}
-            className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+            className="sc-btn-primary"
           >
             {loading ? "Calculando..." : "Calcular"}
           </button>

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14213a"/>
+      <stop offset="1" stop-color="#1d2f52"/>
+    </linearGradient>
+    <linearGradient id="fuste" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9ced8"/>
+      <stop offset="0.5" stop-color="#eef1f5"/>
+      <stop offset="1" stop-color="#aab2bf"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#cielo)"/>
+  <!-- Frontón -->
+  <polygon points="150,300 600,160 1050,300" fill="#e7eaf0" fill-opacity="0.92"/>
+  <polygon points="190,300 600,190 1010,300" fill="#14213a" fill-opacity="0.35"/>
+  <!-- Entablamento -->
+  <rect x="130" y="300" width="940" height="34" fill="#dfe3ea"/>
+  <rect x="110" y="334" width="980" height="16" fill="#c9ced8"/>
+  <!-- Columnas -->
+  <g fill="url(#fuste)">
+    <rect x="190" y="360" width="46" height="330"/>
+    <rect x="310" y="360" width="46" height="330"/>
+    <rect x="430" y="360" width="46" height="330"/>
+    <rect x="724" y="360" width="46" height="330"/>
+    <rect x="844" y="360" width="46" height="330"/>
+    <rect x="964" y="360" width="46" height="330"/>
+  </g>
+  <!-- Capiteles y bases -->
+  <g fill="#dfe3ea">
+    <rect x="178" y="350" width="70" height="12"/>
+    <rect x="298" y="350" width="70" height="12"/>
+    <rect x="418" y="350" width="70" height="12"/>
+    <rect x="712" y="350" width="70" height="12"/>
+    <rect x="832" y="350" width="70" height="12"/>
+    <rect x="952" y="350" width="70" height="12"/>
+    <rect x="170" y="690" width="90" height="22"/>
+    <rect x="290" y="690" width="90" height="22"/>
+    <rect x="410" y="690" width="90" height="22"/>
+    <rect x="704" y="690" width="90" height="22"/>
+    <rect x="824" y="690" width="90" height="22"/>
+    <rect x="944" y="690" width="90" height="22"/>
+  </g>
+  <!-- Escalinata -->
+  <rect x="120" y="712" width="960" height="18" fill="#aab2bf"/>
+  <rect x="100" y="730" width="1000" height="18" fill="#8d97a7"/>
+  <rect x="80" y="748" width="1040" height="22" fill="#6f7a8c"/>
+  <!-- Estrías sutiles en las columnas -->
+  <g stroke="#14213a" stroke-opacity="0.12" stroke-width="2">
+    <line x1="203" y1="366" x2="203" y2="684"/>
+    <line x1="323" y1="366" x2="323" y2="684"/>
+    <line x1="443" y1="366" x2="443" y2="684"/>
+    <line x1="737" y1="366" x2="737" y2="684"/>
+    <line x1="857" y1="366" x2="857" y2="684"/>
+    <line x1="977" y1="366" x2="977" y2="684"/>
+  </g>
+</svg>

@@ -188,21 +188,21 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
   const selectedTreasury = treasury.find((t) => t.id === treasuryId);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-8 p-6">
+    <main className="sc-page gap-8">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Tesorería</h1>
         <div className="flex gap-2">
-          <Link href={`/companies/${companyId}/entries`} className="rounded border px-3 py-1">
+          <Link href={`/companies/${companyId}/entries`} className="sc-btn">
             Asientos
           </Link>
-          <Link href="/dashboard" className="rounded border px-3 py-1">
+          <Link href="/dashboard" className="sc-btn">
             Volver
           </Link>
         </div>
       </header>
 
       {alert && (
-        <p className="rounded border border-yellow-500 bg-yellow-50 p-3 text-yellow-900">{alert}</p>
+        <p className="sc-alert">{alert}</p>
       )}
 
       {/* Saldos de cuentas */}
@@ -213,7 +213,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
         ) : (
           <ul className="flex flex-col gap-2">
             {treasury.map((t) => (
-              <li key={t.id} className="flex items-center justify-between rounded border px-3 py-2">
+              <li key={t.id} className="sc-card flex items-center justify-between">
                 <div>
                   <span className="font-medium">{t.name}</span>
                   <span className="ml-2 text-sm text-gray-600">
@@ -241,7 +241,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
                 setDirection(e.target.value as Direction);
                 setConceptId("");
               }}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             >
               <option value="entrada">Entrada de dinero</option>
               <option value="salida">Salida de dinero</option>
@@ -253,7 +253,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
               required
               value={conceptId}
               onChange={(e) => setConceptId(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             >
               <option value="">Selecciona...</option>
               {conceptsForDirection.map((c) => (
@@ -269,7 +269,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
               required
               value={treasuryId}
               onChange={(e) => setTreasuryId(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             >
               <option value="">Selecciona una cuenta...</option>
               {treasury.map((t) => (
@@ -286,7 +286,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
               required
               value={moveDate}
               onChange={(e) => setMoveDate(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -298,7 +298,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
               step="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -306,13 +306,13 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
             <input
               value={moveDescription}
               onChange={(e) => setMoveDescription(e.target.value)}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           <button
             type="submit"
             disabled={saving || !selectedTreasury}
-            className="rounded bg-black px-3 py-2 text-white disabled:opacity-50 sm:col-span-2"
+            className="sc-btn-primary sm:col-span-2"
           >
             {saving ? "Registrando..." : direction === "entrada" ? "Registrar entrada" : "Registrar salida"}
           </button>
@@ -331,7 +331,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
                 setKind(e.target.value as Kind);
                 setBankId("");
               }}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             >
               {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
                 <option key={k} value={k}>
@@ -347,7 +347,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
                 required
                 value={bankId}
                 onChange={(e) => setBankId(e.target.value)}
-                className="rounded border px-3 py-2"
+                className="sc-input"
               >
                 <option value="">Selecciona...</option>
                 {banksForKind.map((b) => (
@@ -365,7 +365,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
               placeholder={kind === "caja" ? "Caja principal" : "Cuenta principal"}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             />
           </label>
           {kind !== "caja" && (
@@ -377,14 +377,14 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
                 maxLength={4}
                 value={last4}
                 onChange={(e) => setLast4(e.target.value)}
-                className="rounded border px-3 py-2"
+                className="sc-input"
               />
             </label>
           )}
           <button
             type="submit"
             disabled={saving}
-            className="rounded border px-3 py-2 sm:col-span-2"
+            className="sc-input sm:col-span-2"
           >
             Crear cuenta
           </button>

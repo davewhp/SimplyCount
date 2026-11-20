@@ -108,9 +108,9 @@ export default function LoginPage() {
 
   if (totpFactorId) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
-        <h1 className="text-2xl font-semibold">Verificación en dos pasos</h1>
-        <p className="text-gray-600">Ingresa el código de 6 dígitos de tu app de autenticación.</p>
+      <AuthFrame>
+        <h1 className="text-3xl">Verificación en dos pasos</h1>
+        <p className="text-sm text-gray-600">Ingresa el código de 6 dígitos de tu app de autenticación.</p>
         <form onSubmit={handleVerifyTotp} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
             Código
@@ -121,41 +121,41 @@ export default function LoginPage() {
               autoComplete="one-time-code"
               value={totpCode}
               onChange={(e) => setTotpCode(e.target.value)}
-              className="rounded border px-3 py-2 tracking-widest"
+              className="sc-input tracking-widest"
             />
           </label>
           <button
             type="submit"
             disabled={loading}
-            className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+            className="sc-btn-primary"
           >
             {loading ? "Verificando..." : "Verificar"}
           </button>
         </form>
-        <button type="button" onClick={handleCancelVerification} className="rounded border px-3 py-2">
+        <button type="button" onClick={handleCancelVerification} className="sc-btn">
           Cancelar y usar otra cuenta
         </button>
         {error && <p className="text-red-700">{error}</p>}
-      </main>
+      </AuthFrame>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">SimplyCount</h1>
+    <AuthFrame>
+      <h1 className="text-3xl">Acceso</h1>
 
       <div className="flex gap-2">
         <button
           type="button"
           onClick={() => setMode("signin")}
-          className={`flex-1 rounded px-3 py-2 ${mode === "signin" ? "bg-black text-white" : "border"}`}
+          className={`flex-1 ${mode === "signin" ? "sc-btn-primary" : "sc-btn"}`}
         >
           Iniciar sesión
         </button>
         <button
           type="button"
           onClick={() => setMode("signup")}
-          className={`flex-1 rounded px-3 py-2 ${mode === "signup" ? "bg-black text-white" : "border"}`}
+          className={`flex-1 ${mode === "signup" ? "sc-btn-primary" : "sc-btn"}`}
         >
           Registrarse
         </button>
@@ -170,7 +170,7 @@ export default function LoginPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded border px-3 py-2"
+            className="sc-input"
           />
         </label>
         <label className="flex flex-col gap-1">
@@ -181,13 +181,13 @@ export default function LoginPage() {
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded border px-3 py-2"
+            className="sc-input"
           />
         </label>
         <button
           type="submit"
           disabled={loading}
-          className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+          className="sc-btn-primary"
         >
           {loading ? "Procesando..." : mode === "signup" ? "Crear cuenta" : "Entrar"}
         </button>
@@ -195,6 +195,24 @@ export default function LoginPage() {
 
       {message && <p className="text-green-700">{message}</p>}
       {error && <p className="text-red-700">{error}</p>}
-    </main>
+    </AuthFrame>
+  );
+}
+
+// Marco visual de las pantallas de acceso: panel institucional + formulario
+function AuthFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sc-auth">
+      <aside className="sc-auth-hero">
+        <p className="mb-3 text-sm tracking-widest text-[#c7b48a]">SIMPLYCOUNT</p>
+        <h2>Contabilidad con partida doble para empresas colombianas</h2>
+        <p className="mt-4 max-w-md text-sm text-[#d5dce8]">
+          Plan único de cuentas, libro mayor, balance de prueba, conciliación y estados financieros.
+        </p>
+      </aside>
+      <section className="sc-auth-form">
+        <div className="flex w-full max-w-sm flex-col gap-6">{children}</div>
+      </section>
+    </div>
   );
 }

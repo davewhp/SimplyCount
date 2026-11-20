@@ -13,6 +13,8 @@ type EntryRow = {
   description: string;
   status: "draft" | "posted" | "voided";
   is_opening: boolean;
+  reversal_of: string | null;
+  reversed_by: string | null;
   journal_lines: {
     debit: number;
     credit: number;
@@ -51,7 +53,9 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
       supabase.from("accounts").select("id, code, name").eq("company_id", companyId).order("code"),
       supabase
         .from("journal_entries")
-        .select("id, entry_date, description, status, is_opening, journal_lines(debit, credit, accounts(code, name))")
+        .select(
+          "id, entry_date, description, status, is_opening, reversal_of, reversed_by, journal_lines(debit, credit, accounts(code, name))",
+        )
         .eq("company_id", companyId)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false }),
@@ -147,15 +151,39 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
     loadAll();
   }
 
+  // Anula un asiento creando su inverso; el original queda en el libro, marcado como anulado
+  async function handleReverse(en: EntryRow) {
+    const ok = window.confirm(
+      `¿Anular el asiento "${en.description}"? Se creará un asiento inverso con fecha de hoy. El original queda en el libro.`,
+    );
+    if (!ok) return;
+
+    setError(null);
+    setStatus(null);
+    const supabase = createSupabaseBrowserClient();
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+    const { error: revError } = await supabase.rpc("reverse_journal_entry", {
+      p_entry_id: en.id,
+      p_date: today,
+      p_reason: null,
+    });
+    if (revError) {
+      setError(revError.message);
+      return;
+    }
+    setStatus("Asiento anulado con su asiento inverso.");
+    loadAll();
+  }
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-8 p-6">
+    <main className="sc-page gap-8">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Asientos contables</h1>
         <div className="flex gap-2">
-          <Link href={`/companies/${companyId}/reports`} className="rounded border px-3 py-1">
+          <Link href={`/companies/${companyId}/reports`} className="sc-btn">
             Balance y mayor
           </Link>
-          <Link href="/dashboard" className="rounded border px-3 py-1">
+          <Link href="/dashboard" className="sc-btn">
             Volver
           </Link>
         </div>
@@ -172,7 +200,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
                 required
                 value={entryDate}
                 onChange={(e) => setEntryDate(e.target.value)}
-                className="rounded border px-3 py-2"
+                className="sc-input"
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -181,7 +209,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="rounded border px-3 py-2"
+                className="sc-input"
               />
             </label>
           </div>
@@ -192,7 +220,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
                 <select
                   value={line.accountId}
                   onChange={(e) => updateLine(i, { accountId: e.target.value })}
-                  className="col-span-6 rounded border px-2 py-2"
+                  className="sc-input col-span-6"
                 >
                   <option value="">Cuenta...</option>
                   {accounts.map((a) => (
@@ -208,7 +236,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
                   placeholder="Débito"
                   value={line.debit}
                   onChange={(e) => updateLine(i, { debit: e.target.value, credit: "" })}
-                  className="col-span-2 rounded border px-2 py-2"
+                  className="sc-input col-span-2"
                 />
                 <input
                   type="number"
@@ -217,13 +245,13 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
                   placeholder="Crédito"
                   value={line.credit}
                   onChange={(e) => updateLine(i, { credit: e.target.value, debit: "" })}
-                  className="col-span-2 rounded border px-2 py-2"
+                  className="sc-input col-span-2"
                 />
                 <button
                   type="button"
                   onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}
                   disabled={lines.length <= 2}
-                  className="col-span-2 rounded border px-2 py-2 disabled:opacity-40"
+                  className="sc-btn col-span-2"
                 >
                   Quitar
                 </button>
@@ -235,7 +263,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, emptyLine()])}
-              className="rounded border px-3 py-2"
+              className="sc-input"
             >
               Agregar línea
             </button>
@@ -267,7 +295,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
           <button
             type="submit"
             disabled={saving}
-            className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
+            className="sc-btn-primary"
           >
             {saving ? "Guardando..." : postNow ? "Contabilizar asiento" : "Guardar borrador"}
           </button>
@@ -283,15 +311,24 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
         ) : (
           <ul className="flex flex-col gap-3">
             {entries.map((en) => (
-              <li key={en.id} className="rounded border p-3">
+              <li key={en.id} className="sc-card">
                 <div className="flex justify-between">
                   <span className="font-medium">
                     {en.entry_date} · {en.description}
                     {en.is_opening && (
-                      <span className="ml-2 rounded bg-gray-200 px-2 py-0.5 text-xs">Apertura</span>
+                      <span className="sc-tag ml-2">Apertura</span>
+                    )}
+                    {en.reversed_by && <span className="sc-tag ml-2">Anulado</span>}
+                    {en.reversal_of && <span className="sc-tag ml-2">Anulación</span>}
+                  </span>
+                  <span className="flex items-center gap-3 text-sm text-gray-600">
+                    {en.status}
+                    {en.status === "posted" && !en.is_opening && !en.reversed_by && !en.reversal_of && (
+                      <button type="button" onClick={() => handleReverse(en)} className="sc-btn text-sm">
+                        Anular
+                      </button>
                     )}
                   </span>
-                  <span className="text-sm text-gray-600">{en.status}</span>
                 </div>
                 <table className="mt-2 w-full text-sm">
                   <tbody>
