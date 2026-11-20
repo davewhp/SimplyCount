@@ -4,14 +4,31 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 
+type Company = { id: string; name: string; nit: string };
+
 export default function DashboardPage() {
   const router = useRouter();
   const [email, setEmail] = useState<string | null>(null);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [name, setName] = useState("");
   const [nit, setNit] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // RLS filtra solo las empresas a las que pertenece el usuario
+  async function loadCompanies() {
+    const supabase = createSupabaseBrowserClient();
+    const { data, error: listError } = await supabase
+      .from("companies")
+      .select("id, name, nit")
+      .order("name");
+    if (listError) {
+      setError(`No se pudieron cargar las empresas: ${listError.message}`);
+      return;
+    }
+    setCompanies((data as Company[]) ?? []);
+  }
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -20,8 +37,10 @@ export default function DashboardPage() {
         router.replace("/login");
       } else {
         setEmail(data.user.email ?? "");
+        loadCompanies();
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   async function handleCreateCompany(e: React.FormEvent<HTMLFormElement>) {
@@ -56,6 +75,7 @@ export default function DashboardPage() {
     setStatus(`Empresa creada y ${total} cuentas cargadas.`);
     setName("");
     setNit("");
+    loadCompanies();
   }
 
   async function handleSignOut() {
@@ -74,6 +94,22 @@ export default function DashboardPage() {
       </header>
 
       {email && <p className="text-sm text-gray-600">Sesión: {email}</p>}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium">Empresas</h2>
+        {companies.length === 0 ? (
+          <p className="text-gray-600">Aún no tienes empresas.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {companies.map((c) => (
+              <li key={c.id} className="rounded border px-3 py-2">
+                <span className="font-medium">{c.name}</span>
+                <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Crear empresa</h2>
