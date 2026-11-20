@@ -12,6 +12,7 @@ type EntryRow = {
   entry_date: string;
   description: string;
   status: "draft" | "posted" | "voided";
+  is_opening: boolean;
   journal_lines: {
     debit: number;
     credit: number;
@@ -34,6 +35,7 @@ export default function EntriesPage() {
   const [description, setDescription] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine(), emptyLine()]);
   const [postNow, setPostNow] = useState(true);
+  const [isOpening, setIsOpening] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,7 +52,7 @@ export default function EntriesPage() {
       supabase.from("accounts").select("id, code, name").eq("company_id", companyId).order("code"),
       supabase
         .from("journal_entries")
-        .select("id, entry_date, description, status, journal_lines(debit, credit, accounts(code, name))")
+        .select("id, entry_date, description, status, is_opening, journal_lines(debit, credit, accounts(code, name))")
         .eq("company_id", companyId)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false }),
@@ -124,7 +126,8 @@ export default function EntriesPage() {
       p_entry_date: entryDate,
       p_description: description,
       p_lines: payloadLines,
-      p_post: postNow,
+      p_post: isOpening ? true : postNow,
+      p_is_opening: isOpening,
     });
     setSaving(false);
 
@@ -132,7 +135,14 @@ export default function EntriesPage() {
       setError(rpcError.message);
       return;
     }
-    setStatus(postNow ? "Asiento contabilizado." : "Borrador guardado.");
+    setStatus(
+      isOpening
+        ? "Asiento de apertura contabilizado."
+        : postNow
+          ? "Asiento contabilizado."
+          : "Borrador guardado.",
+    );
+    setIsOpening(false);
     setDescription("");
     setLines([emptyLine(), emptyLine()]);
     loadAll();
@@ -232,7 +242,21 @@ export default function EntriesPage() {
           </div>
 
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={isOpening}
+              onChange={(e) => setIsOpening(e.target.checked)}
+            />
+            Es el asiento de apertura (saldos iniciales, solo cuentas de balance, se contabiliza de inmediato)
+          </label>
+
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={isOpening ? true : postNow}
+              disabled={isOpening}
+              onChange={(e) => setPostNow(e.target.checked)}
+            />
             Contabilizar ahora (si lo desmarcas, queda como borrador)
           </label>
 
@@ -259,6 +283,9 @@ export default function EntriesPage() {
                 <div className="flex justify-between">
                   <span className="font-medium">
                     {en.entry_date} · {en.description}
+                    {en.is_opening && (
+                      <span className="ml-2 rounded bg-gray-200 px-2 py-0.5 text-xs">Apertura</span>
+                    )}
                   </span>
                   <span className="text-sm text-gray-600">{en.status}</span>
                 </div>
