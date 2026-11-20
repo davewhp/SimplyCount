@@ -83,16 +83,6 @@ export default function DashboardPage() {
     loadCompanies();
   }
 
-  async function handleSignOut() {
-    const supabase = createSupabaseBrowserClient();
-    // scope "local" cierra la sesión de este navegador; /login revisa el estado al abrirse
-    const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
-    if (signOutError) {
-      setError(`No se pudo cerrar la sesión: ${signOutError.message}`);
-      return;
-    }
-    router.push("/login");
-  }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 p-6">
@@ -102,9 +92,12 @@ export default function DashboardPage() {
           <button type="button" onClick={() => router.push("/security")} className="rounded border px-3 py-1">
             Seguridad
           </button>
-          <button type="button" onClick={handleSignOut} className="rounded border px-3 py-1">
-            Salir
-          </button>
+          {/* El cierre se hace en el servidor (route handler), que borra las cookies de sesión */}
+          <form action="/auth/signout" method="post">
+            <button type="submit" className="rounded border px-3 py-1">
+              Salir
+            </button>
+          </form>
         </div>
       </header>
 
