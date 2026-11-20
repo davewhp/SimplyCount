@@ -40,7 +40,6 @@ export default function DashboardPage() {
         loadCompanies();
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   async function handleCreateCompany(e: React.FormEvent<HTMLFormElement>) {
