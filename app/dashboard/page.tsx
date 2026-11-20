@@ -100,11 +100,12 @@ export default function DashboardPage() {
       {quota && (
         <section className="sc-card flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">
-            Empresas en uso: <strong>{quota.used}</strong> de <strong>{quota.allowed}</strong> incluidas en tu cuenta.
+            Empresas en uso: <strong>{quota.used}</strong> de <strong>{quota.allowed}</strong> permitidas en tu cuenta.
           </p>
-          {quota.used >= quota.allowed && (
+          {quota.allowed < 3 && (
             <p className="text-sm text-gray-700">
-              Una empresa adicional cuesta <strong>$50.000 COP</strong>, pago único. El cobro en línea se activa próximamente.
+              Cada empresa adicional cuesta <strong>$50.000 COP</strong>, pago único. Máximo 3 empresas por cuenta. El
+              cobro en línea se activa próximamente.
             </p>
           )}
         </section>
