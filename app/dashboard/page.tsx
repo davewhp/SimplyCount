@@ -116,9 +116,14 @@ export default function DashboardPage() {
                   <span className="font-medium">{c.name}</span>
                   <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
                 </div>
-                <Link href={`/companies/${c.id}/entries`} className="rounded border px-3 py-1 text-sm">
-                  Asientos
-                </Link>
+                <div className="flex gap-2">
+                  <Link href={`/companies/${c.id}/treasury`} className="rounded border px-3 py-1 text-sm">
+                    Tesorería
+                  </Link>
+                  <Link href={`/companies/${c.id}/entries`} className="rounded border px-3 py-1 text-sm">
+                    Asientos
+                  </Link>
+                </div>
               </li>
             ))}
           </ul>
