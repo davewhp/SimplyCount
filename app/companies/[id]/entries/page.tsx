@@ -152,9 +152,14 @@ export default function EntriesPage() {
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-8 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Asientos contables</h1>
-        <Link href="/dashboard" className="rounded border px-3 py-1">
-          Volver
-        </Link>
+        <div className="flex gap-2">
+          <Link href={`/companies/${companyId}/reports`} className="rounded border px-3 py-1">
+            Balance y mayor
+          </Link>
+          <Link href="/dashboard" className="rounded border px-3 py-1">
+            Volver
+          </Link>
+        </div>
       </header>
 
       <section className="flex flex-col gap-4">
