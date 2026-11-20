@@ -108,6 +108,19 @@ export default function LoginPage() {
     router.push("/dashboard");
   }
 
+  async function handleCancelVerification() {
+    const supabase = createSupabaseBrowserClient();
+    const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+    setTotpFactorId(null);
+    setTotpCode("");
+    setPassword("");
+    setError(
+      signOutError
+        ? `No se pudo cerrar la sesión: ${signOutError.message}`
+        : null,
+    );
+  }
+
   if (totpFactorId) {
     return (
       <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
@@ -134,6 +147,9 @@ export default function LoginPage() {
             {loading ? "Verificando..." : "Verificar"}
           </button>
         </form>
+        <button type="button" onClick={handleCancelVerification} className="rounded border px-3 py-2">
+          Cancelar y usar otra cuenta
+        </button>
         {error && <p className="text-red-700">{error}</p>}
       </main>
     );

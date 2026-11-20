@@ -86,7 +86,11 @@ export default function DashboardPage() {
   async function handleSignOut() {
     const supabase = createSupabaseBrowserClient();
     // scope "local" cierra la sesión de este navegador; /login revisa el estado al abrirse
-    await supabase.auth.signOut({ scope: "local" });
+    const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+    if (signOutError) {
+      setError(`No se pudo cerrar la sesión: ${signOutError.message}`);
+      return;
+    }
     router.push("/login");
   }
 
