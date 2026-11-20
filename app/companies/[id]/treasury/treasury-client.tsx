@@ -37,6 +37,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
   const [balances, setBalances] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Formulario: nueva cuenta
@@ -98,6 +99,28 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
       map[row.account_id] = Number(row.balance);
     }
     setBalances(map);
+
+    // Alerta: si la configuración ya está lista y hoy no hay movimientos registrados
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+    const { data: company } = await supabase
+      .from("companies")
+      .select("setup_completed")
+      .eq("id", companyId)
+      .single();
+    if (company?.setup_completed) {
+      const { data: todays } = await supabase
+        .from("journal_entries")
+        .select("id")
+        .eq("company_id", companyId)
+        .eq("entry_date", today)
+        .eq("status", "posted")
+        .limit(1);
+      setAlert(
+        (todays?.length ?? 0) === 0
+          ? `Pendiente: registra los movimientos del día de hoy (${today}). Los saldos mostrados no incluyen lo que pase hoy.`
+          : null,
+      );
+    }
   }
 
   useEffect(() => {
@@ -177,6 +200,10 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
           </Link>
         </div>
       </header>
+
+      {alert && (
+        <p className="rounded border border-yellow-500 bg-yellow-50 p-3 text-yellow-900">{alert}</p>
+      )}
 
       {/* Saldos de cuentas */}
       <section className="flex flex-col gap-3">

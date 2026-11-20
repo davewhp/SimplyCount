@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 
-type Company = { id: string; name: string; nit: string };
+type Company = { id: string; name: string; nit: string; setup_completed: boolean };
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export default function DashboardPage() {
     const supabase = createSupabaseBrowserClient();
     const { data, error: listError } = await supabase
       .from("companies")
-      .select("id, name, nit")
+      .select("id, name, nit, setup_completed")
       .order("name");
     if (listError) {
       setError(`No se pudieron cargar las empresas: ${listError.message}`);
@@ -78,10 +78,11 @@ export default function DashboardPage() {
       return;
     }
 
-    setStatus(`Empresa creada y ${total} cuentas cargadas.`);
+    setStatus(`Empresa creada y ${total} cuentas cargadas. Ahora configura sus cuentas y saldos.`);
     setName("");
     setNit("");
-    loadCompanies();
+    // Siguiente paso obligatorio: cuentas de tesorería y saldos a la fecha de corte
+    router.push(`/companies/${companyId}/setup`);
   }
 
 
@@ -116,7 +117,15 @@ export default function DashboardPage() {
                   <span className="font-medium">{c.name}</span>
                   <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  {!c.setup_completed && (
+                    <Link
+                      href={`/companies/${c.id}/setup`}
+                      className="rounded bg-yellow-100 px-3 py-1 text-sm text-yellow-900"
+                    >
+                      Configurar
+                    </Link>
+                  )}
                   <Link href={`/companies/${c.id}/treasury`} className="rounded border px-3 py-1 text-sm">
                     Tesorería
                   </Link>
