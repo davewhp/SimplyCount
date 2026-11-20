@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 
@@ -110,9 +111,14 @@ export default function DashboardPage() {
         ) : (
           <ul className="flex flex-col gap-2">
             {companies.map((c) => (
-              <li key={c.id} className="rounded border px-3 py-2">
-                <span className="font-medium">{c.name}</span>
-                <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
+              <li key={c.id} className="flex items-center justify-between rounded border px-3 py-2">
+                <div>
+                  <span className="font-medium">{c.name}</span>
+                  <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
+                </div>
+                <Link href={`/companies/${c.id}/entries`} className="rounded border px-3 py-1 text-sm">
+                  Asientos
+                </Link>
               </li>
             ))}
           </ul>
