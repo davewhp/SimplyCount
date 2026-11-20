@@ -212,13 +212,13 @@ tbody tr {
 .sc-login {
   position: relative;
   min-height: 100vh;
-  background: #f7f7f8;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 2.5rem 1rem 2rem;
   overflow: hidden;
-  color: #1d2433;
+  color: var(--ink);
   font-family: "Segoe UI", Roboto, Arial, Helvetica, sans-serif;
 }
 .sc-login-decor {
@@ -237,9 +237,10 @@ tbody tr {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  font-family: var(--font-serif);
   font-size: 1.9rem;
-  letter-spacing: 0.01em;
-  color: #1d2433;
+  letter-spacing: 0.02em;
+  color: var(--navy);
 }
 .sc-login-banner {
   margin-top: 2rem;
@@ -248,9 +249,10 @@ tbody tr {
   display: flex;
   gap: 0.9rem;
   align-items: flex-start;
-  background: #d8f0f7;
-  border: 1px solid #9fd7e8;
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--bronze);
+  background: #fbf7ee;
+  color: #4a3a17;
   padding: 1rem 1.1rem;
   font-size: 0.88rem;
   line-height: 1.5;
@@ -263,21 +265,21 @@ tbody tr {
   width: 100%;
   max-width: 480px;
   background: #ffffff;
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(20, 33, 58, 0.06), 0 14px 36px rgba(20, 33, 58, 0.09);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(20, 33, 58, 0.05), 0 14px 36px rgba(20, 33, 58, 0.08);
   padding: 2.4rem 2.2rem 2rem;
 }
 .sc-login-title {
   text-align: center;
-  font-family: "Segoe UI", Roboto, Arial, sans-serif;
-  font-size: 1.6rem;
-  font-weight: 700;
-  color: #1d2433;
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  font-weight: 400;
+  color: var(--navy);
   margin: 0;
 }
 .sc-login-sub {
   text-align: center;
-  color: #3c4453;
+  color: var(--muted);
   font-size: 0.97rem;
   line-height: 1.5;
   margin: 0.7rem auto 0;
@@ -299,7 +301,7 @@ form {
 }
 .sc-field-icon {
   display: flex;
-  color: #3c4453;
+  color: var(--navy);
   flex-shrink: 0;
 }
 .sc-field input {
@@ -309,11 +311,11 @@ form {
   outline: 0;
   background: transparent;
   font-size: 1.02rem;
-  color: #1d2433;
+  color: var(--ink);
   padding: 0.25rem 0;
 }
 .sc-field input::placeholder {
-  color: #4b5262;
+  color: #7a8290;
 }
 .sc-field::after {
   content: "";
@@ -322,7 +324,7 @@ form {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: #7b8290;
+  background: #9aa4b2;
 }
 .sc-field::before {
   content: "";
@@ -343,25 +345,25 @@ form {
 /* Botón principal: gris mientras faltan datos, azul marino al completarlos */
 .sc-login-cta {
   width: 100%;
-  height: 52px;
+  height: 50px;
   margin-top: 2.2rem;
   border: 0;
-  border-radius: 10px;
-  background: #d9dadd;
-  color: #8c919a;
+  border-radius: 0;
+  background: #d9dde3;
+  color: #7a8290;
   font-size: 1.02rem;
   font-weight: 600;
   cursor: not-allowed;
   transition: background-color 0.3s ease, color 0.3s ease, transform 0.15s ease, box-shadow 0.3s ease;
 }
 .sc-login-cta:not(:disabled) {
-  background: #14213a;
+  background: var(--navy);
   color: #ffffff;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(20, 33, 58, 0.22);
+  box-shadow: none;
 }
 .sc-login-cta:not(:disabled):hover {
-  background: #1d2f52;
+  background: var(--navy-2);
 }
 .sc-login-cta:not(:disabled):active {
   transform: scale(0.985);
@@ -376,14 +378,14 @@ form {
   background: none;
   font-size: 0.86rem;
   font-weight: 700;
-  color: #1d2433;
+  color: var(--navy);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
   transition: color 0.2s ease, opacity 0.2s ease;
 }
 .sc-login-link:hover {
-  color: #14213a;
+  color: var(--bronze);
   opacity: 0.7;
 }
 .sc-login-link-center {
@@ -397,22 +399,24 @@ form {
   margin: 1rem 0 0;
   padding: 0.75rem 0.9rem;
   font-size: 0.9rem;
-  border-radius: 6px;
+  border-left: 4px solid;
 }
 .sc-login-msg-ok {
-  background: #e8f4ec;
-  color: #1f5c3a;
+  background: #eef5f0;
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .sc-login-msg-error {
-  background: #fbeaea;
-  color: #8a1f1f;
+  background: #f9eeee;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .sc-login-foot {
   margin-top: auto;
   padding-top: 2.5rem;
   font-size: 0.8rem;
-  color: #6b7280;
+  color: var(--muted);
 }
 
 /* Transición de entrada entre vistas (inicio de sesión, registro, verificación) */

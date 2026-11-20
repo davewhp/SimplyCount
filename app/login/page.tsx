@@ -274,32 +274,30 @@ function UnderlineField({
 }
 
 function LoginDecor() {
+  // Líneas finas en azul marino y bronce, sobre el fondo de papel de la app
   return (
     <svg className="sc-login-decor" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path d="M-40 250 C 160 330, 300 420, 420 520" stroke="#f5c518" strokeWidth="26" strokeLinecap="round" fill="none" opacity="0.9" />
-      <path d="M-40 330 C 90 380, 150 430, 210 480" stroke="#ff7a3d" strokeWidth="26" strokeLinecap="round" fill="none" opacity="0.9" />
-      <path d="M120 470 C 200 470, 240 520, 260 600" stroke="#8a5cc7" strokeWidth="24" strokeLinecap="round" fill="none" opacity="0.85" />
-      <path d="M1240 380 C 1100 430, 1000 520, 900 620" stroke="#ff7a3d" strokeWidth="26" strokeLinecap="round" fill="none" opacity="0.9" />
-      <path d="M1240 300 C 1150 300, 1080 330, 1020 390" stroke="#f5c518" strokeWidth="18" strokeLinecap="round" fill="none" opacity="0.85" />
+      <path d="M-60 560 C 240 480, 420 640, 700 560 S 1100 420, 1260 500" stroke="#14213a" strokeOpacity="0.07" strokeWidth="1.5" fill="none" />
+      <path d="M-60 600 C 240 520, 420 680, 700 600 S 1100 460, 1260 540" stroke="#9a7a3c" strokeOpacity="0.22" strokeWidth="1" fill="none" />
+      <path d="M-60 180 C 200 240, 380 120, 640 200 S 1040 280, 1260 180" stroke="#14213a" strokeOpacity="0.05" strokeWidth="1.5" fill="none" />
     </svg>
   );
 }
 
 function LogoMark() {
   return (
-    <svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true">
-      <path d="M6 2h22l-4 5H2z" fill="#14213a" />
-      <path d="M8 9h22l-4 5H4z" fill="#14213a" />
-      <path d="M10 16h18l-4 5H6z" fill="#9a7a3c" />
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <rect width="28" height="28" fill="#14213a" />
+      <path d="M8 6v16h12" stroke="#c9ab6a" strokeWidth="3" fill="none" />
     </svg>
   );
 }
 
 function IconBulb() {
   return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1d2433" strokeWidth="1.5" aria-hidden="true" className="sc-login-bulb">
-      <circle cx="12" cy="12" r="11" fill="#ffffff" />
-      <path d="M9 16v1h6v-1M12 5a4.5 4.5 0 0 0-2.7 8.1c.5.4.7.9.7 1.5V15h4v-.4c0-.6.2-1.1.7-1.5A4.5 4.5 0 0 0 12 5z" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#14213a" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 11v6M12 7.5v.5" strokeLinecap="round" />
     </svg>
   );
 }
