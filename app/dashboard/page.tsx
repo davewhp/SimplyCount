@@ -21,6 +21,8 @@ export default function DashboardPage() {
   // RLS filtra solo las empresas a las que pertenece el usuario
   async function loadCompanies() {
     const supabase = createSupabaseBrowserClient();
+    // Activa las invitaciones pendientes de este correo antes de listar empresas
+    await supabase.rpc("accept_my_invitations");
     const { data, error: listError } = await supabase
       .from("companies")
       .select("id, name, nit, setup_completed")

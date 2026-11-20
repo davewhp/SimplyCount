@@ -15,6 +15,7 @@ function companyItems(companyId: string): Item[] {
     { label: "Estados financieros", path: `${base}/estados` },
     { label: "Conciliación bancaria", path: `${base}/conciliacion` },
     { label: "Saldos iniciales", path: `${base}/saldos-iniciales` },
+    { label: "Usuarios de la empresa", path: `${base}/miembros` },
     { label: "Configuración inicial", path: `${base}/setup` },
   ];
 }
