@@ -125,7 +125,9 @@ export default function DashboardPage() {
             {companies.map((c) => (
               <li key={c.id} className="sc-card flex items-center justify-between">
                 <div>
-                  <span className="font-medium">{c.name}</span>
+                  <Link href={`/companies/${c.id}`} className="font-medium underline-offset-4 hover:underline">
+                    {c.name}
+                  </Link>
                   <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -137,6 +139,9 @@ export default function DashboardPage() {
                       Configurar
                     </Link>
                   )}
+                  <Link href={`/companies/${c.id}`} className="sc-btn-primary text-sm">
+                    Abrir
+                  </Link>
                   <Link href={`/companies/${c.id}/treasury`} className="sc-btn text-sm">
                     Tesorería
                   </Link>

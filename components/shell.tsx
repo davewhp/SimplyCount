@@ -12,8 +12,10 @@ type Item = { label: string; path: string };
 function companyItems(companyId: string): Item[] {
   const base = `/companies/${companyId}`;
   return [
+    { label: "Inicio", path: base },
     { label: "Tesorería", path: `${base}/treasury` },
     { label: "Asientos", path: `${base}/entries` },
+    { label: "Nómina", path: `${base}/nomina` },
     { label: "Balance de prueba y mayor", path: `${base}/reports` },
     { label: "Estados financieros", path: `${base}/estados` },
     { label: "Conciliación bancaria", path: `${base}/conciliacion` },
@@ -63,7 +65,9 @@ export default function Shell({
         </div>
         <nav id="sc-nav" aria-label="Principal">
           {items.map((item) => {
-            const active = pathname === item.path || pathname.startsWith(item.path + "/");
+            // "Inicio" solo se marca en su propia página; las demás también en sus subpáginas
+            const isHome = companyId && item.path === `/companies/${companyId}`;
+            const active = pathname === item.path || (!isHome && pathname.startsWith(item.path + "/"));
             return (
               <Link
                 key={item.path}
