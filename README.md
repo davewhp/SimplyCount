@@ -23,6 +23,16 @@ npm install
 npm run dev
 ```
 
+## Datos de demostración (para mostrar la app a clientes)
+Crea dos empresas completas (comercial y de servicios) con siete meses de movimiento: ventas, cobros,
+cartera por edades, tesorería, compras, nómina, impuestos, asientos y conciliación. Las fechas quedan al día.
+
+1. En Supabase: Authentication › Users › Add user, con un correo solo para demos y "Auto Confirm User".
+2. `npm run demo -- correo-del-demo@dominio.com` (genera `scripts/demo/salida/demo.sql`, que no se sube a GitHub).
+3. `npx supabase@latest db query --remote -f scripts/demo/salida/demo.sql`, o pega el archivo en el SQL Editor.
+
+Volver a correrlo recrea las dos empresas. Se detiene si ese usuario tiene empresas reales.
+
 ## Estado
 - [ ] Repositorio remoto privado en GitHub (pendiente: reconectar GitHub)
 - [ ] Proyecto Supabase creado

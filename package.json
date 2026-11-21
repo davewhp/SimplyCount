@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/payroll/*.test.ts lib/ventas/*.test.ts"
+    "test": "tsx --test lib/payroll/*.test.ts lib/ventas/*.test.ts",
+    "demo": "tsx scripts/demo/generar-demo.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
