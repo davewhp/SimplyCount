@@ -7,19 +7,26 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import logo from "@/public/logo.png";
 
-type Item = { label: string; path: string };
+type Item = { label: string; path: string } | { group: string };
 
+// Menú de la empresa agrupado, para que no crezca desordenado con cada módulo
 function companyItems(companyId: string): Item[] {
   const base = `/companies/${companyId}`;
   return [
     { label: "Inicio", path: base },
+    { group: "Operación" },
+    { label: "Ventas", path: `${base}/ventas` },
+    { label: "Terceros", path: `${base}/terceros` },
+    { label: "Productos y servicios", path: `${base}/productos` },
     { label: "Tesorería", path: `${base}/treasury` },
-    { label: "Asientos", path: `${base}/entries` },
     { label: "Nómina", path: `${base}/nomina` },
+    { group: "Contabilidad" },
+    { label: "Asientos", path: `${base}/entries` },
     { label: "Balance de prueba y mayor", path: `${base}/reports` },
     { label: "Estados financieros", path: `${base}/estados` },
     { label: "Conciliación bancaria", path: `${base}/conciliacion` },
     { label: "Saldos iniciales", path: `${base}/saldos-iniciales` },
+    { group: "Empresa" },
     { label: "Usuarios de la empresa", path: `${base}/miembros` },
     { label: "Configuración inicial", path: `${base}/setup` },
   ];
@@ -39,7 +46,7 @@ export default function Shell({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const items = companyId ? [...companyItems(companyId), ...GLOBAL_ITEMS] : GLOBAL_ITEMS;
+  const items: Item[] = companyId ? [...companyItems(companyId), { group: "Cuenta" }, ...GLOBAL_ITEMS] : GLOBAL_ITEMS;
 
   return (
     <div className="sc-shell">
@@ -65,6 +72,13 @@ export default function Shell({
         </div>
         <nav id="sc-nav" aria-label="Principal">
           {items.map((item) => {
+            if ("group" in item) {
+              return (
+                <span key={`g-${item.group}`} className="sc-nav-group">
+                  {item.group}
+                </span>
+              );
+            }
             // "Inicio" solo se marca en su propia página; las demás también en sus subpáginas
             const isHome = companyId && item.path === `/companies/${companyId}`;
             const active = pathname === item.path || (!isHome && pathname.startsWith(item.path + "/"));

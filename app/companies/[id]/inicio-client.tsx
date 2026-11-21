@@ -37,7 +37,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const base = `/companies/${companyId}`;
-      const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes] = await Promise.all([
+      const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes, dueRes] = await Promise.all([
         supabase.from("companies").select("name, nit, setup_completed").eq("id", companyId).single(),
         supabase.rpc("monthly_results", { p_company_id: companyId, p_months: 6 }),
         supabase.from("treasury_accounts").select("id, name, kind, account_id").eq("company_id", companyId).eq("is_active", true),
@@ -53,6 +53,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
           .neq("status", "voided")
           .order("period_end", { ascending: false })
           .limit(1),
+        supabase.from("sales_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
       ]);
       if (!active) return;
       if (compRes.error) {
@@ -76,6 +77,17 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       const drafts = (draftsRes.data ?? []).length;
       if (drafts > 0) {
         ev.push({ key: "drafts", when: "Pendiente", title: `${drafts} asiento(s) en borrador`, detail: "No cuentan en los reportes hasta que los contabilices", href: `${base}/entries` });
+      }
+      const due = (dueRes.data ?? []).map((i) => Number(i.net_total) - Number(i.paid)).filter((v) => v > 0);
+      if (due.length > 0) {
+        ev.push({
+          key: "cartera",
+          when: "Pendiente",
+          title: `${due.length} factura(s) vencida(s)`,
+          detail: `${money(due.reduce((a, b) => a + b, 0))} por cobrar`,
+          href: `${base}/ventas/cartera`,
+          tone: "warn",
+        });
       }
       const activeEmp = (empRes.data ?? []).filter((e) => e.hire_date <= today && (!e.termination_date || e.termination_date >= today)).length;
       if (activeEmp > 0) {

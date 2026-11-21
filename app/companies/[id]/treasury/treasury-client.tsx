@@ -263,6 +263,15 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
                 </option>
               ))}
             </select>
+            {concepts.find((c) => c.id === conceptId)?.code === "ING_CLI" && (
+              <small className="text-gray-600">
+                Si el pago corresponde a facturas, regístralo en{" "}
+                <Link href={`/companies/${companyId}/ventas/cobros/nuevo`} className="underline">
+                  Ventas › Cobros
+                </Link>{" "}
+                para que la cartera baje sola.
+              </small>
+            )}
           </label>
           <label className="flex flex-col gap-1">
             {direction === "entrada" ? "Donde entró el dinero" : "De donde salió el dinero"}

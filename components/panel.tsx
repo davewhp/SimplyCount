@@ -100,7 +100,7 @@ export function EventsCard({
   empty,
 }: {
   title?: string;
-  events: { key: string; when: string; title: string; detail: string; href?: string; tone?: "warn" }[];
+  events: { key: string; when: string; title: string; detail: string; href?: string; tone?: "warn"; action?: string }[];
   empty: string;
 }) {
   return (
@@ -125,8 +125,8 @@ export function EventsCard({
                 <small className="sc-ev-when">{ev.when}</small>
               </span>
               {ev.href && (
-                <Link href={ev.href} className="sc-ev-go" aria-label={`Ir a ${ev.title}`}>
-                  Ir
+                <Link href={ev.href} className="sc-ev-go" aria-label={`${ev.action ?? "Ir"}: ${ev.title}`}>
+                  {ev.action ?? "Ir"}
                 </Link>
               )}
             </li>

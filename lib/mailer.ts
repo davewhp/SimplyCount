@@ -52,3 +52,43 @@ export async function sendMemberEmail(opts: {
     text,
   });
 }
+
+// Resumen de una factura de venta para el cliente (no reemplaza la factura electrónica)
+export async function sendInvoiceEmail(opts: {
+  to: string;
+  companyName: string;
+  customerName: string;
+  number: string;
+  issueDate: string;
+  dueDate: string;
+  total: string;
+  toPay: string;
+  balance: string;
+  lines: { description: string; quantity: string; total: string }[];
+}) {
+  const text = [
+    `Hola, ${opts.customerName}:`,
+    ``,
+    `${opts.companyName} te comparte el resumen de la factura ${opts.number}.`,
+    ``,
+    `Fecha: ${opts.issueDate}`,
+    `Vence: ${opts.dueDate}`,
+    ``,
+    ...opts.lines.map((l) => `- ${l.description} × ${l.quantity}: ${l.total}`),
+    ``,
+    `Total de la factura: ${opts.total}`,
+    `Valor a pagar (después de retenciones): ${opts.toPay}`,
+    `Saldo pendiente hoy: ${opts.balance}`,
+    ``,
+    `Este correo es un resumen. La factura electrónica válida es la que recibiste de nuestro sistema de facturación electrónica.`,
+    ``,
+    opts.companyName,
+  ].join("\n");
+
+  await transporter().sendMail({
+    from: process.env.SMTP_FROM ?? `SimplyCount <${process.env.SMTP_USER}>`,
+    to: opts.to,
+    subject: `Factura ${opts.number} de ${opts.companyName}`,
+    text,
+  });
+}

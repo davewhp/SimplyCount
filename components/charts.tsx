@@ -292,14 +292,22 @@ export function GroupedColumns({
 }
 
 // Barras horizontales ordenadas de mayor a menor (partes de un total)
-export function RankedBars({ data, format }: { data: { label: string; value: number }[]; format: (n: number) => string }) {
+export function RankedBars({
+  data,
+  format,
+  keepOrder = false,
+}: {
+  data: { label: string; value: number }[];
+  format: (n: number) => string;
+  keepOrder?: boolean; // true: respeta el orden recibido (p. ej. edades de cartera) y muestra los ceros
+}) {
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
   const max = Math.max(1, ...data.map((d) => d.value));
-  const rows = [...data].filter((d) => d.value > 0).sort((a, b) => b.value - a.value);
+  const rows = keepOrder ? data : [...data].filter((d) => d.value > 0).sort((a, b) => b.value - a.value);
   return (
     <ul className="sc-ranked" aria-label="Partes del total">
       {rows.map((d) => (
-        <li key={d.label} title={`${d.label}: ${format(d.value)} (${Math.round((d.value / total) * 100)} % del total)`}>
+        <li key={d.label} title={`${d.label}: ${format(d.value)} (${total ? Math.round((d.value / total) * 100) : 0} % del total)`}>
           <span className="sc-ranked-label">{d.label}</span>
           <span className="sc-ranked-track">
             <span className="sc-ranked-bar" style={{ width: `${(d.value / max) * 100}%`, background: SERIES[0] }} />
