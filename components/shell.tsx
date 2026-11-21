@@ -1,8 +1,10 @@
 "use client";
 
 // Menú lateral común. Si se pasa companyId, muestra las secciones de esa empresa.
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import logo from "@/public/logo.png";
 
 type Item = { label: string; path: string };
 
@@ -39,8 +41,11 @@ export default function Shell({
     <div className="sc-shell">
       <aside className="sc-side">
         <div className="sc-side-brand">
-          SimplyCount
-          <small>Contabilidad multiempresa</small>
+          <Image src={logo} alt="" width={38} height={38} className="sc-side-logo" />
+          <div>
+            SimplyCount
+            <small>Contabilidad multiempresa</small>
+          </div>
         </div>
         <nav aria-label="Principal">
           {items.map((item) => {

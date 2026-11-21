@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import EmptyState from "@/components/empty-state";
 
 type Account = { id: string; code: string; name: string };
 type Line = { accountId: string; debit: string; credit: string };
@@ -307,7 +308,7 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Asientos registrados</h2>
         {entries.length === 0 ? (
-          <p className="text-gray-600">Aún no hay asientos.</p>
+          <EmptyState title="Aún no hay asientos">Registra el primero con el formulario de arriba.</EmptyState>
         ) : (
           <ul className="flex flex-col gap-3">
             {entries.map((en) => (

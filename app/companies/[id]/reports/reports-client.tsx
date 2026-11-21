@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import EmptyState from "@/components/empty-state";
 
 type TrialRow = {
   account_id: string;
@@ -123,7 +124,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
         </div>
 
         {visibleRows.length === 0 && !loading ? (
-          <p className="text-gray-600">Aún no hay asientos contabilizados.</p>
+          <EmptyState title="Aún no hay asientos contabilizados">El balance de prueba y el libro mayor aparecen cuando contabilices movimientos.</EmptyState>
         ) : (
           <table className="w-full text-sm">
             <thead>

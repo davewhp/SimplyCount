@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import logo from "@/public/logo.png";
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -120,11 +122,12 @@ export default function LoginPage() {
 
   return (
     <div className="sc-login">
-      <LoginDecor />
-
       <header className="sc-login-brand">
-        <LogoMark />
-        <span>SimplyCount</span>
+        <Image src={logo} alt="" width={52} height={52} loading="eager" className="sc-login-logo" />
+        <div>
+          <span>SimplyCount</span>
+          <small>Contabilidad multiempresa</small>
+        </div>
       </header>
 
       <div className="sc-login-banner">
@@ -273,29 +276,9 @@ function UnderlineField({
   );
 }
 
-function LoginDecor() {
-  // Líneas finas en azul marino y bronce, sobre el fondo de papel de la app
-  return (
-    <svg className="sc-login-decor" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path d="M-60 560 C 240 480, 420 640, 700 560 S 1100 420, 1260 500" stroke="#14213a" strokeOpacity="0.07" strokeWidth="1.5" fill="none" />
-      <path d="M-60 600 C 240 520, 420 680, 700 600 S 1100 460, 1260 540" stroke="#9a7a3c" strokeOpacity="0.22" strokeWidth="1" fill="none" />
-      <path d="M-60 180 C 200 240, 380 120, 640 200 S 1040 280, 1260 180" stroke="#14213a" strokeOpacity="0.05" strokeWidth="1.5" fill="none" />
-    </svg>
-  );
-}
-
-function LogoMark() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-      <rect width="28" height="28" fill="#14213a" />
-      <path d="M8 6v16h12" stroke="#c9ab6a" strokeWidth="3" fill="none" />
-    </svg>
-  );
-}
-
 function IconBulb() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#14213a" strokeWidth="1.6" aria-hidden="true">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="sc-login-info-icon">
       <circle cx="12" cy="12" r="10" />
       <path d="M12 11v6M12 7.5v.5" strokeLinecap="round" />
     </svg>

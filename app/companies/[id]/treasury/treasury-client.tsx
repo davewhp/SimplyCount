@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import EmptyState from "@/components/empty-state";
 
 type Kind = "caja" | "banco" | "ahorros" | "billetera";
 type Direction = "entrada" | "salida";
@@ -209,7 +210,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Cuentas y saldos</h2>
         {treasury.length === 0 ? (
-          <p className="text-gray-600">Aún no tienes cuentas de tesorería.</p>
+          <EmptyState title="Aún no tienes cuentas de tesorería">Crea una caja, una cuenta bancaria o una billetera para registrar entradas y salidas.</EmptyState>
         ) : (
           <ul className="flex flex-col gap-2">
             {treasury.map((t) => (

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import EmptyState from "@/components/empty-state";
 
 type Treasury = {
   id: string;
@@ -167,7 +168,7 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
       </header>
 
       {accounts.length === 0 ? (
-        <p className="text-gray-600">Aún no hay cuentas de tesorería. Créalas en la configuración inicial o en Tesorería.</p>
+        <EmptyState title="Aún no hay cuentas para conciliar">Créalas en la configuración inicial o en Tesorería.</EmptyState>
       ) : (
         <section className="sc-card grid gap-4 md:grid-cols-3">
           <label className="flex flex-col gap-1 text-sm">

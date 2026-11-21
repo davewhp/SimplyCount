@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import EmptyState from "@/components/empty-state";
 
 type Company = { id: string; name: string; nit: string; setup_completed: boolean };
 
@@ -94,9 +95,9 @@ export default function DashboardPage() {
 
   return (
     <main className="sc-page gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-3xl">Mis empresas</h1>
-        {email && <p className="text-sm text-gray-600">Sesión: {email}</p>}
+      <header className="sc-hero">
+        <h1>Mis empresas</h1>
+        {email && <p>Sesión: {email}</p>}
       </header>
 
       {quota && (
@@ -116,7 +117,9 @@ export default function DashboardPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl">Empresas</h2>
         {companies.length === 0 ? (
-          <p className="text-gray-600">Aún no tienes empresas.</p>
+          <EmptyState title="Aún no tienes empresas">
+            Crea la primera con su nombre y NIT. Después configuras sus cuentas y saldos iniciales.
+          </EmptyState>
         ) : (
           <ul className="flex flex-col gap-2">
             {companies.map((c) => (
