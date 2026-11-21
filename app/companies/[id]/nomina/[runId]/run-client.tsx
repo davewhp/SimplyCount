@@ -17,7 +17,7 @@ import {
 } from "@/lib/payroll/bank-files";
 import InfoTip from "@/components/info-tip";
 import { SummaryStrip } from "@/components/panel";
-import { Breakdown, PayrollNav, RUN_STATUS, itemToBreakdown } from "@/components/payroll-ui";
+import { Breakdown, RUN_STATUS, itemToBreakdown } from "@/components/payroll-ui";
 
 type Run = {
   id: string;
@@ -236,7 +236,6 @@ export default function RunClient({ companyId, runId }: { companyId: string; run
   if (!run) {
     return (
       <main className="sc-page gap-6">
-        <PayrollNav companyId={companyId} />
         {error ? <p className="text-red-700">{error}</p> : <p className="text-gray-600">Cargando…</p>}
       </main>
     );
@@ -247,7 +246,6 @@ export default function RunClient({ companyId, runId }: { companyId: string; run
 
   return (
     <main className="sc-page gap-6">
-      <PayrollNav companyId={companyId} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl">Nómina del {formatPeriod(run.period_start, run.period_end)}</h1>

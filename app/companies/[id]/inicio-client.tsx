@@ -13,7 +13,9 @@ import {
   upcomingPayrollEvents,
   type Periodicity,
 } from "@/lib/payroll/dates";
-import { ChartCard, GroupedColumns } from "@/components/charts";
+import Link from "next/link";
+import { ChartCard, GroupedColumns, INCOME_EXPENSE } from "@/components/charts";
+import { Icon } from "@/components/icons";
 import { EventsCard, IndicatorsCard, PanelHeader, SummaryStrip } from "@/components/panel";
 
 type Month = { month: string; income: number; expenses: number; costs: number };
@@ -137,21 +139,30 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       {error && <p className="text-red-700">{error}</p>}
       {company && (
         <>
-          <PanelHeader name={company.name} subtitle="Aquí ves el resumen de tu empresa, sus reportes y accesos rápidos." />
+          <PanelHeader
+            name={company.name}
+            subtitle="Aquí ves el resumen de tu empresa, sus reportes y accesos rápidos."
+            actions={
+              <Link href={`/companies/${companyId}/treasury`} className="sc-btn-primary">
+                <Icon name="plus" size={18} />
+                Registrar movimiento
+              </Link>
+            }
+          />
 
           <SummaryStrip
             items={[
-              { label: "Caja y bancos", value: money(cash), icon: "bank", hint: `${accounts.length} cuenta(s)` },
-              { label: "Ingresos del mes", value: money(income), icon: "up" },
-              { label: "Gastos y costos del mes", value: money(spend), icon: "down" },
+              { label: "Caja y bancos", value: money(cash), icon: "bank", tone: "indigo", hint: `${accounts.length} cuenta(s)` },
+              { label: "Ingresos del mes", value: money(income), icon: "up", tone: "mint" },
+              { label: "Gastos y costos del mes", value: money(spend), icon: "down", tone: "coral" },
               {
                 label: "Utilidad del mes",
                 value: money(income - spend),
                 icon: "money",
+                tone: "lav",
                 hint: income > 0 ? `Margen ${Math.round(((income - spend) / income) * 100)} %` : undefined,
               },
             ]}
-            action={{ label: "Registrar movimiento", href: `/companies/${companyId}/treasury` }}
           />
 
           <div className="sc-panel-grid">
@@ -167,7 +178,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
                 {chart.every((d) => d.values[0] === 0 && d.values[1] === 0) ? (
                   <p className="sc-chart-empty">Aparecerá cuando registres ingresos o gastos.</p>
                 ) : (
-                  <GroupedColumns data={chart} series={["Ingresos", "Gastos y costos"]} format={money} axisFormat={compactMoney} />
+                  <GroupedColumns data={chart} series={["Ingresos", "Gastos y costos"]} colors={INCOME_EXPENSE} format={money} axisFormat={compactMoney} />
                 )}
               </ChartCard>
               <section className="sc-panel-card">

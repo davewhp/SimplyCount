@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import InfoTip from "@/components/info-tip";
-import { PayrollNav } from "@/components/payroll-ui";
 
 type Treasury = { id: string; name: string; kind: string };
 
@@ -77,7 +76,6 @@ export default function ConfiguracionClient({ companyId }: { companyId: string }
 
   return (
     <main className="sc-page gap-6">
-      <PayrollNav companyId={companyId} />
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl">Configuración de nómina</h1>
         <p className="text-sm text-gray-600">Se aplica a las liquidaciones nuevas de esta empresa.</p>

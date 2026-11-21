@@ -10,7 +10,7 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { allocateOldestFirst, daysBetween, shortDate, type EntryRow } from "@/lib/ventas/calc";
 import InfoTip from "@/components/info-tip";
-import { EntryTable, VentasNav, docText } from "@/components/ventas-ui";
+import { EntryTable, docText } from "@/components/ventas-ui";
 import type { Tercero } from "../../terceros/terceros-client";
 
 type OpenInvoice = { id: string; number: string; tercero_id: string; issue_date: string; due_date: string; net_total: number; paid: number; balance: number };
@@ -169,7 +169,6 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
   if (loaded && !canWrite) {
     return (
       <main className="sc-page sc-page-wide">
-        <VentasNav companyId={companyId} />
         <p className="sc-alert">Tu usuario puede ver los cobros, pero no registrarlos.</p>
       </main>
     );
@@ -177,7 +176,6 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
 
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl">Registrar cobro</h1>
         <p className="text-sm text-gray-600">Elige el cliente, marca las facturas que te pagó y la cuenta donde entró el dinero.</p>

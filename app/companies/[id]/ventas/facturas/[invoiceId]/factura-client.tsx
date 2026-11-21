@@ -8,7 +8,7 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { daysBetween, invoiceState, receiptLabel, shortDate, type EntryRow, type VatCode } from "@/lib/ventas/calc";
 import { SummaryStrip } from "@/components/panel";
-import { EntryTable, InvoiceTag, METHOD_LABEL, VentasNav } from "@/components/ventas-ui";
+import { EntryTable, InvoiceTag, METHOD_LABEL, StatusTag } from "@/components/ventas-ui";
 import InvoiceDocument, { type InvoiceDoc } from "./invoice-document";
 import { emailInvoice } from "../../actions";
 
@@ -155,7 +155,6 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
   if (!doc) {
     return (
       <main className="sc-page sc-page-wide">
-        <VentasNav companyId={companyId} />
         {error ? <p className="text-red-700">{error}</p> : <p className="text-gray-600">Cargando…</p>}
       </main>
     );
@@ -169,12 +168,11 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
 
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
       <header className="sc-head-row">
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl">Factura {doc.number}</h1>
           <p className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
-            {doc.status === "posted" && <span className="sc-tag" data-status="posted">Contabilizada</span>}
+            {doc.status === "posted" && <StatusTag status="posted">Contabilizada</StatusTag>}
             <InvoiceTag state={state} />
             {doc.is_opening && <span className="sc-tag">Saldo inicial</span>}
             <span>
@@ -220,7 +218,7 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
                 <button type="button" className="sc-btn" disabled={busy || !doc.customer?.email} title={doc.customer?.email ? undefined : "El cliente no tiene correo"} onClick={handleEmail}>
                   Enviar por correo
                 </button>
-                <button type="button" className="sc-btn" disabled={busy} onClick={handleVoid}>
+                <button type="button" className="sc-btn-warn" disabled={busy} onClick={handleVoid}>
                   Anular
                 </button>
               </>
@@ -273,13 +271,15 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
 
       <SummaryStrip
         items={[
-          { label: "Total de la factura", value: money(doc.total), icon: "cost", hint: "Con IVA" },
-          { label: "Retenciones", value: money(rets), icon: "down", hint: rets ? "Las paga el cliente a la DIAN" : "Sin retenciones" },
-          { label: "Cobrado", value: money(doc.paid), icon: "bank", hint: apps.length ? `${apps.length} cobro(s)` : "Sin cobros todavía" },
+          { label: "Total de la factura", value: money(doc.total), icon: "file", tone: "indigo", hint: "Con IVA" },
+          { label: "Retenciones", value: money(rets), icon: "down", tone: "lav", hint: rets ? "Las paga el cliente a la DIAN" : "Sin retenciones" },
+          { label: "Cobrado", value: money(doc.paid), icon: "check-circle", tone: "mint", hint: apps.length ? `${apps.length} cobro(s)` : "Sin cobros todavía" },
           {
             label: "Por cobrar",
             value: money(doc.status === "voided" ? 0 : balance),
-            icon: "money",
+            icon: "clock",
+            tone: doc.status === "posted" && balance > 0 && dueIn < 0 ? "coral" : "indigo",
+            trend: doc.status === "posted" && balance > 0 && dueIn < 0 ? "bad" : undefined,
             hint:
               doc.status !== "posted" || balance <= 0
                 ? undefined

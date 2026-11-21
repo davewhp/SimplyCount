@@ -6,10 +6,11 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
-import { RankedBars } from "@/components/charts";
-import { EventsCard, SummaryStrip } from "@/components/panel";
+import { AGING_RAMP, RankedBars } from "@/components/charts";
+import { DateChip, EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
+import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
-import { VentasNav, docText } from "@/components/ventas-ui";
+import { docText } from "@/components/ventas-ui";
 import type { Tercero } from "../../terceros/terceros-client";
 
 type Open = { id: string; number: string; tercero_id: string; issue_date: string; due_date: string; balance: number };
@@ -90,11 +91,21 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
 
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
-      <header className="sc-panel-header">
-        <h1>Cartera</h1>
-        <p>Lo que tus clientes te deben, según los días que lleva vencida cada factura. Al {shortDate(today)}.</p>
-      </header>
+      <PanelHead
+        title="Cartera"
+        subtitle="Lo que tus clientes te deben, según los días que lleva vencida cada factura."
+        actions={
+          <>
+            <DateChip>Al {shortDate(today)}</DateChip>
+            {canWrite && (
+              <Link href={`${base}/cobros/nuevo`} className="sc-btn-primary">
+                <Icon name="coins" size={18} />
+                Registrar cobro
+              </Link>
+            )}
+          </>
+        }
+      />
       {error && <p className="text-red-700">{error}</p>}
 
       {loaded && open.length === 0 ? (
@@ -103,12 +114,25 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
         <>
           <SummaryStrip
             items={[
-              { label: "Total por cobrar", value: money(total), icon: "money", hint: `${open.length} factura(s) abiertas` },
-              { label: "Por vencer", value: money(buckets[0]), icon: "calendar", hint: pct(buckets[0]) },
-              { label: "Vencido", value: money(overdue), icon: "down", hint: pct(overdue) },
-              { label: "Más de 90 días", value: money(buckets[4]), icon: "people", hint: over90.length ? `${over90.length} factura(s) · alto riesgo` : "Ninguna" },
+              { label: "Total por cobrar", value: money(total), icon: "coins", tone: "indigo", hint: `${open.length} factura(s) abiertas` },
+              { label: "Por vencer", value: money(buckets[0]), icon: "clock", tone: "lav", hint: pct(buckets[0]) },
+              {
+                label: "Vencido",
+                value: money(overdue),
+                icon: "alert",
+                tone: "coral",
+                hint: pct(overdue),
+                ...(overdue > 0 ? { trend: "bad" as const, trendIcon: "warn" as const } : {}),
+              },
+              {
+                label: "Más de 90 días",
+                value: money(buckets[4]),
+                icon: "warn",
+                tone: "coral",
+                hint: over90.length ? `${over90.length} factura(s) · alto riesgo` : "Ninguna",
+                ...(over90.length ? { trend: "bad" as const } : {}),
+              },
             ]}
-            action={canWrite ? { label: "Registrar cobro", href: `${base}/cobros/nuevo` } : undefined}
           />
           <div className="sc-panel-grid">
             <div className="sc-panel-col">
@@ -119,7 +143,7 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
                     <p>Días desde que venció cada factura</p>
                   </div>
                 </header>
-                <RankedBars data={AGING_BUCKETS.map((label, k) => ({ label, value: buckets[k] }))} format={money} keepOrder />
+                <RankedBars data={AGING_BUCKETS.map((label, k) => ({ label, value: buckets[k] }))} format={money} keepOrder colors={AGING_RAMP} />
               </section>
             </div>
             <div className="sc-panel-col">
@@ -129,7 +153,7 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
 
           <section className="flex flex-col gap-3">
             <div className="sc-toolbar">
-              <h2 className="flex-1 text-xl">Por cliente</h2>
+              <h2 className="sc-h2 flex-1">Por cliente</h2>
               <span className="sc-search">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                   <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" strokeLinecap="round" />

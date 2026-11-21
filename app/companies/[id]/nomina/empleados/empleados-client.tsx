@@ -7,7 +7,6 @@ import { paramsFor } from "@/lib/payroll/params";
 import { todayBogota } from "@/lib/payroll/dates";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
-import { PayrollNav } from "@/components/payroll-ui";
 
 type Employee = {
   id: string;
@@ -223,7 +222,6 @@ export default function EmpleadosClient({ companyId }: { companyId: string }) {
 
   return (
     <main className="sc-page gap-6">
-      <PayrollNav companyId={companyId} />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl">Empleados</h1>

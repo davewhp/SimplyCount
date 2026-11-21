@@ -18,7 +18,8 @@ import {
 } from "@/lib/payroll/dates";
 import { ChartCard, LineAreaChart, RankedBars } from "@/components/charts";
 import { EventsCard, IndicatorsCard, PanelHeader, SummaryStrip } from "@/components/panel";
-import { PayrollNav, RUN_STATUS } from "@/components/payroll-ui";
+import { Icon } from "@/components/icons";
+import { RUN_STATUS } from "@/components/payroll-ui";
 
 type Run = {
   id: string;
@@ -142,34 +143,41 @@ export default function NominaClient({ companyId }: { companyId: string }) {
 
   return (
     <main className="sc-page sc-page-wide gap-6">
-      <PayrollNav companyId={companyId} />
       {error && <p className="text-red-700">{error}</p>}
       {company && (
         <>
-          <PanelHeader name={company.name} subtitle="Aquí ves el resumen de tu nómina, sus reportes y accesos rápidos." />
+          <PanelHeader
+            name={company.name}
+            subtitle="Aquí ves el resumen de tu nómina, sus reportes y accesos rápidos."
+            actions={
+              canWrite ? (
+                <Link href={`/companies/${companyId}/nomina/liquidar`} className="sc-btn-primary">
+                  <Icon name="play" size={18} />
+                  Ir a liquidar
+                </Link>
+              ) : undefined
+            }
+          />
 
           <SummaryStrip
             items={[
-              { label: "Próximo periodo a liquidar", value: formatPeriodShort(next.start, next.end), icon: "calendar" },
-              { label: "Empleados activos", value: String(activeEmployees), icon: "people" },
+              { label: "Próximo periodo a liquidar", value: formatPeriodShort(next.start, next.end), icon: "calendar", tone: "indigo" },
+              { label: "Empleados activos", value: String(activeEmployees), icon: "people", tone: "lav" },
               {
                 label: "Total pago",
                 value: last ? money(last.total_net) : "—",
                 icon: "money",
+                tone: "mint",
                 hint: last ? "Neto del último periodo" : "Aún sin liquidaciones",
               },
               {
                 label: "Total costo",
                 value: last ? money(last.total_cost) : "—",
                 icon: "cost",
+                tone: "coral",
                 hint: last ? "Incluye aportes y prestaciones" : undefined,
               },
             ]}
-            action={
-              canWrite
-                ? { label: "Ir a liquidar", href: `/companies/${companyId}/nomina/liquidar` }
-                : undefined
-            }
           />
 
           <div className="sc-panel-grid">

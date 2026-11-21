@@ -1,5 +1,6 @@
-// Piezas del panel de inicio: saludo, franja de resumen, indicadores y eventos próximos.
+// Piezas del panel de inicio: saludo, indicadores del mes, indicadores y eventos próximos.
 import Link from "next/link";
+import { Icon, type IconName } from "@/components/icons";
 
 export function greeting() {
   const hour = Number(
@@ -10,60 +11,69 @@ export function greeting() {
   return "Buenas noches";
 }
 
-export function PanelHeader({ name, subtitle }: { name: string; subtitle: string }) {
+// Encabezado de un panel: título, explicación y, a la derecha, la acción principal
+export function PanelHead({ title, subtitle, actions }: { title: React.ReactNode; subtitle: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <header className="sc-panel-header">
-      <h1>
-        ¡{greeting()}, {name}!
-      </h1>
-      <p>{subtitle}</p>
+    <header className="sc-panel-header sc-panel-head">
+      <div>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
+      {actions && <div className="sc-head-actions">{actions}</div>}
     </header>
   );
 }
 
-type Icon = "calendar" | "people" | "money" | "cost" | "bank" | "up" | "down";
+export function PanelHeader({ name, subtitle, actions }: { name: string; subtitle: string; actions?: React.ReactNode }) {
+  return <PanelHead title={`¡${greeting()}, ${name}!`} subtitle={subtitle} actions={actions} />;
+}
 
-function StatIcon({ name }: { name: Icon }) {
-  const paths: Record<Icon, string> = {
-    calendar: "M7 3v3M17 3v3M4 9h16M5 5h14v15H5z",
-    people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c.6-3 3-5 6-5s5.4 2 6 5M17 11a2.5 2.5 0 1 0 0-5M21 19c-.4-2.3-1.9-3.9-4-4.5",
-    money: "M12 3v18M16.5 7.5c-.7-1.2-2.4-2-4.5-2-2.5 0-4.5 1.3-4.5 3.2 0 4.6 9 2.6 9 7.1 0 1.9-2 3.2-4.5 3.2-2.1 0-3.8-.8-4.5-2",
-    cost: "M4 19h16M6 16V9M10 16V5M14 16v-6M18 16v-9",
-    bank: "M3 9l9-5 9 5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18",
-    up: "M12 19V5M6 11l6-6 6 6",
-    down: "M12 5v14M6 13l6 6 6-6",
-  };
+// Fecha de corte de las cifras, junto a la acción principal
+export function DateChip({ children }: { children: React.ReactNode }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path d={paths[name]} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span className="sc-date-chip">
+      <Icon name="calendar" size={16} />
+      {children}
+    </span>
   );
 }
 
-export function SummaryStrip({
-  items,
-  action,
-}: {
-  items: { label: string; value: string; icon: Icon; hint?: string }[];
-  action?: { label: string; href: string };
-}) {
+type StatIcon = "calendar" | "people" | "money" | "cost" | "bank" | "up" | "down" | IconName;
+export type StatTone = "indigo" | "mint" | "coral" | "lav";
+
+export type StatItem = {
+  label: string;
+  value: string;
+  icon: StatIcon;
+  hint?: string;
+  tone?: StatTone;
+  // Si la nota es una comparación: "good" sube en verde, "bad" en coral
+  trend?: "good" | "bad";
+  trendIcon?: "up" | "down" | "warn";
+};
+
+function statIconName(name: StatIcon): IconName {
+  return name === "cost" ? "bars" : name;
+}
+
+export function SummaryStrip({ items }: { items: StatItem[] }) {
   return (
     <section className="sc-summary" aria-label="Resumen">
       {items.map((it) => (
-        <div key={it.label} className="sc-stat">
-          <span className="sc-stat-label">
-            <StatIcon name={it.icon} />
-            {it.label}
+        <div key={it.label} className="sc-stat" data-tone={it.tone ?? "indigo"}>
+          <span className="sc-stat-icon" aria-hidden="true">
+            <Icon name={statIconName(it.icon)} size={22} />
           </span>
+          <span className="sc-stat-label">{it.label}</span>
           <span className="sc-stat-value">{it.value}</span>
-          {it.hint && <span className="sc-stat-hint">{it.hint}</span>}
+          {it.hint && (
+            <span className="sc-stat-hint" data-trend={it.trend}>
+              {it.trendIcon && <Icon name={it.trendIcon} size={14} stroke={2} />}
+              {it.hint}
+            </span>
+          )}
         </div>
       ))}
-      {action && (
-        <Link href={action.href} className="sc-btn-primary sc-summary-action">
-          {action.label}
-        </Link>
-      )}
     </section>
   );
 }
@@ -80,7 +90,7 @@ export function IndicatorsCard({ items }: { items: { label: string; sub: string;
         {items.map((it) => (
           <li key={it.label}>
             <span className="sc-ind-icon" aria-hidden="true">
-              <StatIcon name="money" />
+              <Icon name="money" size={20} />
             </span>
             <span className="sc-ind-text">
               <strong>{it.label}</strong>
@@ -117,7 +127,7 @@ export function EventsCard({
           {events.map((ev) => (
             <li key={ev.key} data-tone={ev.tone}>
               <span className="sc-ev-icon" aria-hidden="true">
-                <StatIcon name="calendar" />
+                <Icon name={ev.tone === "warn" ? "alert" : "calendar"} size={19} />
               </span>
               <span className="sc-ev-text">
                 <strong>{ev.title}</strong>

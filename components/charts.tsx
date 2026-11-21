@@ -3,12 +3,15 @@
 // Gráficas del panel en SVG/HTML, sin librerías. Siguen las reglas de visualización:
 // marcas delgadas, rejilla tenue y sólida, detalle al pasar el cursor (o con el teclado)
 // y una vista de tabla equivalente en cada tarjeta.
-// Colores validados para daltonismo: azul derivado del azul marino y bronce de la marca.
+// Colores validados para daltonismo y contraste: índigo y menta (facturado y cobrado), índigo y
+// coral (ingresos y gastos) y, para las edades de cartera, un coral que se oscurece con la mora.
 import { useEffect, useRef, useState } from "react";
 
-export const SERIES = ["#2f5f9e", "#b07d2c"];
-const GRID = "#e6e9ee";
-const AXIS = "#5d6676";
+export const SERIES = ["#465bff", "#0fa383"];
+export const INCOME_EXPENSE = ["#465bff", "#e0565f"];
+export const AGING_RAMP = ["#465bff", "#f3a0a5", "#ec7b82", "#e0565f", "#c23b43"];
+const GRID = "#eef1f6";
+const AXIS = "#5b6478";
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -157,13 +160,13 @@ export function LineAreaChart({
           <path d={area} fill={SERIES[0]} fillOpacity={0.1} />
           <path d={line} fill="none" stroke={SERIES[0]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {active !== null && (
-            <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + plotH} stroke="#9aa4b2" strokeWidth={1} />
+            <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + plotH} stroke="#c5cde0" strokeWidth={1} />
           )}
           {data.map((d, i) => (
             <circle key={d.label} cx={x(i)} cy={y(d.value)} r={active === i ? 5 : 4} fill={SERIES[0]} stroke="#ffffff" strokeWidth={2} />
           ))}
           {n > 0 && active === null && (
-            <text x={x(n - 1)} y={y(data[n - 1].value) - 12} textAnchor="end" fontSize={12} fontWeight={600} fill="#1d2433">
+            <text x={x(n - 1)} y={y(data[n - 1].value) - 12} textAnchor="end" fontSize={12} fontWeight={600} fill="#14203f">
               {format(data[n - 1].value)}
             </text>
           )}
@@ -189,11 +192,13 @@ export function LineAreaChart({
 export function GroupedColumns({
   data,
   series,
+  colors = SERIES,
   format,
   axisFormat,
 }: {
   data: { label: string; values: number[] }[];
   series: string[];
+  colors?: string[];
   format: (n: number) => string;
   axisFormat: (n: number) => string;
 }) {
@@ -222,7 +227,7 @@ export function GroupedColumns({
       <div className="sc-legend">
         {series.map((s, i) => (
           <span key={s}>
-            <i style={{ background: SERIES[i] }} />
+            <i style={{ background: colors[i] }} />
             {s}
           </span>
         ))}
@@ -255,7 +260,7 @@ export function GroupedColumns({
             return (
               <g key={d.label} opacity={active === null || active === i ? 1 : 0.55}>
                 {d.values.map((v, s) => (
-                  <path key={s} d={column(gx + s * (barW + 2), v)} fill={SERIES[s]} />
+                  <path key={s} d={column(gx + s * (barW + 2), v)} fill={colors[s]} />
                 ))}
                 <text x={M.left + i * band + band / 2} y={H - 8} textAnchor="middle" fontSize={11} fill={AXIS}>
                   {d.label}
@@ -281,7 +286,7 @@ export function GroupedColumns({
           <span>{data[active].label}</span>
           {series.map((s, i) => (
             <span key={s} className="sc-tooltip-row">
-              <i style={{ background: SERIES[i] }} />
+              <i style={{ background: colors[i] }} />
               <strong>{format(data[active].values[i])}</strong> {s}
             </span>
           ))}
@@ -296,21 +301,23 @@ export function RankedBars({
   data,
   format,
   keepOrder = false,
+  colors,
 }: {
   data: { label: string; value: number }[];
   format: (n: number) => string;
   keepOrder?: boolean; // true: respeta el orden recibido (p. ej. edades de cartera) y muestra los ceros
+  colors?: string[]; // un color por fila, en el orden recibido (solo con keepOrder)
 }) {
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
   const max = Math.max(1, ...data.map((d) => d.value));
   const rows = keepOrder ? data : [...data].filter((d) => d.value > 0).sort((a, b) => b.value - a.value);
   return (
     <ul className="sc-ranked" aria-label="Partes del total">
-      {rows.map((d) => (
+      {rows.map((d, k) => (
         <li key={d.label} title={`${d.label}: ${format(d.value)} (${total ? Math.round((d.value / total) * 100) : 0} % del total)`}>
           <span className="sc-ranked-label">{d.label}</span>
           <span className="sc-ranked-track">
-            <span className="sc-ranked-bar" style={{ width: `${(d.value / max) * 100}%`, background: SERIES[0] }} />
+            <span className="sc-ranked-bar" style={{ width: `${(d.value / max) * 100}%`, background: (keepOrder && colors?.[k]) || SERIES[0] }} />
             <span className="sc-ranked-value">{format(d.value)}</span>
           </span>
         </li>

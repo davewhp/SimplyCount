@@ -1,34 +1,9 @@
 "use client";
 
 // Piezas compartidas de las pantallas de nómina: menú de la sección, estado y desglose de una línea.
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { OVERTIME_TYPES, type OvertimeType } from "@/lib/payroll/calc";
 import { money } from "@/lib/format";
 import InfoTip from "@/components/info-tip";
-
-export function PayrollNav({ companyId }: { companyId: string }) {
-  const pathname = usePathname();
-  const base = `/companies/${companyId}/nomina`;
-  const items = [
-    { label: "Inicio", href: base, exact: true },
-    { label: "Empleados", href: `${base}/empleados` },
-    { label: "Liquidar", href: `${base}/liquidar` },
-    { label: "Configuración", href: `${base}/configuracion` },
-  ];
-  return (
-    <nav className="sc-subnav" aria-label="Nómina">
-      {items.map((it) => {
-        const active = it.exact ? pathname === it.href : pathname.startsWith(it.href);
-        return (
-          <Link key={it.href} href={it.href} aria-current={active ? "page" : undefined}>
-            {it.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
 
 export const RUN_STATUS: Record<string, { label: string; key: string }> = {
   draft: { label: "Borrador", key: "draft" },

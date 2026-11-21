@@ -25,7 +25,8 @@ import {
   type Withholding,
 } from "@/lib/ventas/calc";
 import InfoTip from "@/components/info-tip";
-import { EntryTable, TotalsBox, VentasNav, docText } from "@/components/ventas-ui";
+import { EntryTable, TotalsBox, docText } from "@/components/ventas-ui";
+import { Icon } from "@/components/icons";
 import { saveSalesInvoice } from "../actions";
 import type { Tercero } from "../../terceros/terceros-client";
 import type { Product } from "../../productos/productos-client";
@@ -285,7 +286,6 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
   if (loaded && !canWrite) {
     return (
       <main className="sc-page sc-page-wide">
-        <VentasNav companyId={companyId} />
         <p className="sc-alert">Tu usuario puede ver las ventas, pero no registrar facturas.</p>
       </main>
     );
@@ -293,7 +293,6 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
   if (locked) {
     return (
       <main className="sc-page sc-page-wide">
-        <VentasNav companyId={companyId} />
         <p className="sc-alert">{locked}</p>
         {invoiceId && (
           <Link href={`/companies/${companyId}/ventas/facturas/${invoiceId}`} className="sc-btn w-fit">
@@ -326,7 +325,6 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
 
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl">{invoiceId ? "Editar factura de venta" : "Nueva factura de venta"}</h1>
         <p className="text-sm text-gray-600">El IVA, las retenciones y los totales se calculan mientras escribes.</p>
@@ -342,344 +340,359 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
         </p>
       )}
 
-      <section className="sc-card" aria-labelledby="h-datos">
-        <h2 id="h-datos" className="sc-h2">
-          Datos de la factura
-        </h2>
-        <div className="sc-form-grid mt-3">
-          <label className="sc-form-field span-2">
-            Cliente
-            <select className="sc-input" value={terceroId} onChange={(e) => selectCustomer(e.target.value)}>
-              <option value="">Elige un cliente</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · {docText(c)}
-                </option>
-              ))}
-            </select>
-            {customer && (
-              <small>
-                {customer.vat_responsible ? "Responsable de IVA" : "No responsable de IVA"}
-                {customer.withholds_income ? " · te practica retención en la fuente" : ""}
-                {customer.payment_term_days > 0 ? ` · plazo habitual ${customer.payment_term_days} días` : " · de contado"} ·{" "}
-                <Link href={`/companies/${companyId}/terceros`} className="underline">
-                  ver datos
-                </Link>
-              </small>
-            )}
-          </label>
-          <label className="sc-form-field">
-            <span>
-              Número de la factura
-              <InfoTip>El mismo número de tu factura electrónica (prefijo y consecutivo), para que todo cuadre con la DIAN.</InfoTip>
-            </span>
-            <input className="sc-input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="Ej.: FE 1048" />
-          </label>
-          <label className="sc-form-field">
-            Fecha
-            <input className="sc-input" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
-          </label>
-          <div className="sc-form-field">
-            <span>Forma de pago</span>
-            <div className="sc-seg" role="group" aria-label="Forma de pago">
-              <button type="button" aria-pressed={paymentForm === "credito"} onClick={() => setPaymentForm("credito")}>
-                A crédito
-              </button>
-              <button type="button" aria-pressed={paymentForm === "contado"} disabled={isOpening} onClick={() => setPaymentForm("contado")}>
-                De contado
-              </button>
-            </div>
-          </div>
-          {paymentForm === "credito" ? (
-            <>
-              <label className="sc-form-field">
-                Plazo
-                <select className="sc-input" value={termDays} onChange={(e) => setTermDays(Number(e.target.value))}>
-                  {[...new Set([...TERMS, termDays])].sort((a, b) => a - b).filter((t) => t > 0).map((t) => (
-                    <option key={t} value={t}>
-                      {t} días
+      <div className="sc-form-layout">
+        <div className="sc-form-main">
+          <section className="sc-card" aria-labelledby="h-datos">
+            <h2 id="h-datos" className="sc-h2">
+              Datos de la factura
+            </h2>
+            <div className="sc-form-grid mt-3">
+              <label className="sc-form-field span-2">
+                Cliente
+                <select className="sc-input" value={terceroId} onChange={(e) => selectCustomer(e.target.value)}>
+                  <option value="">Elige un cliente</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {docText(c)}
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="sc-form-field">
-                Vence
-                <input className="sc-input sc-readonly" value={ISO_OK(dueDate) ? shortDate(dueDate) : ""} readOnly aria-readonly="true" />
-              </label>
-            </>
-          ) : (
-            <>
-              <label className="sc-form-field">
-                Cuenta donde entró el dinero
-                <select className="sc-input" value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)}>
-                  {treasury.length === 0 && <option value="">Crea una cuenta en Tesorería</option>}
-                  {treasury.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="sc-form-field">
-                Medio de pago
-                <select className="sc-input" value={method} onChange={(e) => setMethod(e.target.value)}>
-                  <option value="efectivo">Efectivo</option>
-                  <option value="transferencia">Transferencia</option>
-                  <option value="tarjeta">Tarjeta</option>
-                  <option value="otro">Otro</option>
-                </select>
-              </label>
-            </>
-          )}
-          <label className="sc-form-field">
-            Lo que ya te debe este cliente
-            <input className="sc-input sc-readonly" value={money(owed[terceroId] ?? 0)} readOnly aria-readonly="true" />
-          </label>
-          <label className="sc-chip span-all w-fit">
-            <input
-              type="checkbox"
-              checked={isOpening}
-              onChange={(e) => {
-                setIsOpening(e.target.checked);
-                if (e.target.checked) setPaymentForm("credito");
-              }}
-            />
-            Es una factura anterior que ya está en mis saldos iniciales
-            <InfoTip>
-              No crea el asiento de la venta, porque ese valor ya está en tus saldos iniciales. Solo entra a la cartera para que
-              registres su cobro.
-            </InfoTip>
-          </label>
-        </div>
-      </section>
-
-      <section className="sc-card">
-        <div className="sc-head-row mb-2">
-          <h2 className="sc-h2">Productos y servicios</h2>
-          <Link href={`/companies/${companyId}/productos`} className="text-sm underline">
-            Ver catálogo
-          </Link>
-        </div>
-
-        {/* Escritorio: tabla */}
-        <div className="sc-table-box sc-only-desktop">
-          <table className="sc-items">
-            <thead>
-              <tr>
-                <th className="text-left">Producto o servicio</th>
-                <th className="text-right">Cantidad</th>
-                <th className="text-right">Precio unitario</th>
-                <th className="text-right">Desc. %</th>
-                <th className="text-left">IVA</th>
-                <th className="text-right">Total con IVA</th>
-                <th>
-                  <span className="sr-only">Quitar</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l, i) => {
-                const a = calc.lines[i];
-                return (
-                  <tr key={l.key}>
-                    <td className="min-w-64">
-                      <select className="sc-input" aria-label={`Producto, línea ${i + 1}`} value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
-                        {productOptions}
-                      </select>
-                      {!l.productId && (
-                        <span className="mt-1 flex gap-1">
-                          <input className="sc-input" placeholder="Descripción" aria-label={`Descripción, línea ${i + 1}`} value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
-                          <select className="sc-input w-32" aria-label={`Tipo, línea ${i + 1}`} value={l.kind} onChange={(e) => setLineKind(l.key, e.target.value as "producto" | "servicio")}>
-                            <option value="producto">Producto</option>
-                            <option value="servicio">Servicio</option>
-                          </select>
-                        </span>
-                      )}
-                    </td>
-                    <td className="num">
-                      <input className="sc-input w-20" inputMode="decimal" aria-label={`Cantidad, línea ${i + 1}`} value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} />
-                    </td>
-                    <td className="num">
-                      <input className="sc-input w-32" inputMode="numeric" aria-label={`Precio unitario, línea ${i + 1}`} value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} />
-                    </td>
-                    <td className="num">
-                      <input className="sc-input w-16" inputMode="decimal" aria-label={`Descuento, línea ${i + 1}`} value={l.discountPct} onChange={(e) => updateLine(l.key, { discountPct: e.target.value })} />
-                    </td>
-                    <td>
-                      <select className="sc-input w-28" aria-label={`IVA, línea ${i + 1}`} value={l.vat} onChange={(e) => updateLine(l.key, { vat: e.target.value as VatCode })}>
-                        {VAT_OPTIONS.map((o) => (
-                          <option key={o.code} value={o.code}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="num">
-                      <strong>{money(a?.total ?? 0)}</strong>
-                    </td>
-                    <td className="text-right">
-                      <button type="button" className="sc-icon-btn" aria-label={`Quitar línea ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                          <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Celular: una tarjeta por línea */}
-        <div className="sc-only-mobile flex flex-col gap-2">
-          {lines.map((l, i) => {
-            const a = calc.lines[i];
-            return (
-              <div key={l.key} className="sc-item-card">
-                <header>
-                  <select className="sc-input w-full" aria-label={`Producto, línea ${i + 1}`} value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
-                    {productOptions}
-                  </select>
-                  <button type="button" className="sc-icon-btn shrink-0" aria-label={`Quitar línea ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                      <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                </header>
-                {!l.productId && (
-                  <input className="sc-input" placeholder="Descripción" aria-label={`Descripción, línea ${i + 1}`} value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
+                {customer && (
+                  <small>
+                    {customer.vat_responsible ? "Responsable de IVA" : "No responsable de IVA"}
+                    {customer.withholds_income ? " · te practica retención en la fuente" : ""}
+                    {customer.payment_term_days > 0 ? ` · plazo habitual ${customer.payment_term_days} días` : " · de contado"} ·{" "}
+                    <Link href={`/companies/${companyId}/terceros`} className="underline">
+                      ver datos
+                    </Link>
+                  </small>
                 )}
-                <div className="grid grid-cols-3 gap-2">
+              </label>
+              <label className="sc-form-field">
+                <span>
+                  Número de la factura
+                  <InfoTip>El mismo número de tu factura electrónica (prefijo y consecutivo), para que todo cuadre con la DIAN.</InfoTip>
+                </span>
+                <input className="sc-input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="Ej.: FE 1048" />
+              </label>
+              <label className="sc-form-field">
+                Fecha
+                <input className="sc-input" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+              </label>
+              <div className="sc-form-field span-2">
+                <span>Forma de pago</span>
+                <div className="sc-seg" role="group" aria-label="Forma de pago">
+                  <button type="button" aria-pressed={paymentForm === "credito"} onClick={() => setPaymentForm("credito")}>
+                    A crédito
+                  </button>
+                  <button type="button" aria-pressed={paymentForm === "contado"} disabled={isOpening} onClick={() => setPaymentForm("contado")}>
+                    De contado
+                  </button>
+                </div>
+              </div>
+              {paymentForm === "credito" ? (
+                <>
                   <label className="sc-form-field">
-                    Cantidad
-                    <input className="sc-input" inputMode="decimal" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} />
-                  </label>
-                  <label className="sc-form-field">
-                    Precio
-                    <input className="sc-input" inputMode="numeric" value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} />
-                  </label>
-                  <label className="sc-form-field">
-                    IVA
-                    <select className="sc-input" value={l.vat} onChange={(e) => updateLine(l.key, { vat: e.target.value as VatCode })}>
-                      {VAT_OPTIONS.map((o) => (
-                        <option key={o.code} value={o.code}>
-                          {o.label}
+                    Plazo
+                    <select className="sc-input" value={termDays} onChange={(e) => setTermDays(Number(e.target.value))}>
+                      {[...new Set([...TERMS, termDays])].sort((a, b) => a - b).filter((t) => t > 0).map((t) => (
+                        <option key={t} value={t}>
+                          {t} días
                         </option>
                       ))}
                     </select>
                   </label>
+                  <label className="sc-form-field">
+                    Vence
+                    <input className="sc-input sc-readonly" value={ISO_OK(dueDate) ? shortDate(dueDate) : ""} readOnly aria-readonly="true" />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className="sc-form-field">
+                    Cuenta donde entró el dinero
+                    <select className="sc-input" value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)}>
+                      {treasury.length === 0 && <option value="">Crea una cuenta en Tesorería</option>}
+                      {treasury.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="sc-form-field">
+                    Medio de pago
+                    <select className="sc-input" value={method} onChange={(e) => setMethod(e.target.value)}>
+                      <option value="efectivo">Efectivo</option>
+                      <option value="transferencia">Transferencia</option>
+                      <option value="tarjeta">Tarjeta</option>
+                      <option value="otro">Otro</option>
+                    </select>
+                  </label>
+                </>
+              )}
+              <label className="sc-form-field">
+                Lo que ya te debe este cliente
+                <input className="sc-input sc-readonly" value={money(owed[terceroId] ?? 0)} readOnly aria-readonly="true" />
+              </label>
+              <label className="sc-chip span-all w-fit">
+                <input
+                  type="checkbox"
+                  checked={isOpening}
+                  onChange={(e) => {
+                    setIsOpening(e.target.checked);
+                    if (e.target.checked) setPaymentForm("credito");
+                  }}
+                />
+                Es una factura anterior que ya está en mis saldos iniciales
+                <InfoTip>
+                  No crea el asiento de la venta, porque ese valor ya está en tus saldos iniciales. Solo entra a la cartera para que
+                  registres su cobro.
+                </InfoTip>
+              </label>
+            </div>
+          </section>
+
+          <section className="sc-card">
+            <div className="sc-head-row mb-2">
+              <h2 className="sc-h2">Productos y servicios</h2>
+              <Link href={`/companies/${companyId}/productos`} className="sc-link-btn">
+                Ver catálogo
+              </Link>
+            </div>
+
+            {/* Escritorio: tabla */}
+            <div className="sc-table-box sc-only-desktop">
+              <table className="sc-items">
+                <thead>
+                  <tr>
+                    <th className="text-left">Producto o servicio</th>
+                    <th className="text-right">Cant.</th>
+                    <th className="text-right">Precio</th>
+                    <th className="text-right">Desc. %</th>
+                    <th className="text-left">IVA</th>
+                    <th className="text-right">Total</th>
+                    <th>
+                      <span className="sr-only">Quitar</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, i) => {
+                    const a = calc.lines[i];
+                    return (
+                      <tr key={l.key}>
+                        <td className="w-full min-w-52">
+                          <select className="sc-input w-full" aria-label={`Producto, línea ${i + 1}`} value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
+                            {productOptions}
+                          </select>
+                          {!l.productId && (
+                            <span className="mt-1 flex gap-1">
+                              <input className="sc-input" placeholder="Descripción" aria-label={`Descripción, línea ${i + 1}`} value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
+                              <select className="sc-input w-32" aria-label={`Tipo, línea ${i + 1}`} value={l.kind} onChange={(e) => setLineKind(l.key, e.target.value as "producto" | "servicio")}>
+                                <option value="producto">Producto</option>
+                                <option value="servicio">Servicio</option>
+                              </select>
+                            </span>
+                          )}
+                        </td>
+                        <td className="num">
+                          <input className="sc-input w-16" inputMode="decimal" aria-label={`Cantidad, línea ${i + 1}`} value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} />
+                        </td>
+                        <td className="num">
+                          <input className="sc-input w-28" inputMode="numeric" aria-label={`Precio unitario, línea ${i + 1}`} value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} />
+                        </td>
+                        <td className="num">
+                          <input className="sc-input w-14" inputMode="decimal" aria-label={`Descuento, línea ${i + 1}`} value={l.discountPct} onChange={(e) => updateLine(l.key, { discountPct: e.target.value })} />
+                        </td>
+                        <td>
+                          <select className="sc-input w-24" aria-label={`IVA, línea ${i + 1}`} value={l.vat} onChange={(e) => updateLine(l.key, { vat: e.target.value as VatCode })}>
+                            {VAT_OPTIONS.map((o) => (
+                              <option key={o.code} value={o.code}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="num">
+                          <strong>{money(a?.total ?? 0)}</strong>
+                        </td>
+                        <td className="text-right">
+                          <button type="button" className="sc-icon-btn" aria-label={`Quitar línea ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                            </svg>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Celular: una tarjeta por línea */}
+            <div className="sc-only-mobile flex flex-col gap-2">
+              {lines.map((l, i) => {
+                const a = calc.lines[i];
+                return (
+                  <div key={l.key} className="sc-item-card">
+                    <header>
+                      <select className="sc-input w-full" aria-label={`Producto, línea ${i + 1}`} value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
+                        {productOptions}
+                      </select>
+                      <button type="button" className="sc-icon-btn shrink-0" aria-label={`Quitar línea ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                          <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </header>
+                    {!l.productId && (
+                      <input className="sc-input" placeholder="Descripción" aria-label={`Descripción, línea ${i + 1}`} value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
+                    )}
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="sc-form-field">
+                        Cantidad
+                        <input className="sc-input" inputMode="decimal" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} />
+                      </label>
+                      <label className="sc-form-field">
+                        Precio
+                        <input className="sc-input" inputMode="numeric" value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} />
+                      </label>
+                      <label className="sc-form-field">
+                        IVA
+                        <select className="sc-input" value={l.vat} onChange={(e) => updateLine(l.key, { vat: e.target.value as VatCode })}>
+                          {VAT_OPTIONS.map((o) => (
+                            <option key={o.code} value={o.code}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <span className="flex items-baseline justify-between">
+                      <small>{l.kind === "servicio" ? "Servicio" : "Producto"}{toNumber(l.discountPct) ? ` · desc. ${l.discountPct} %` : ""}</small>
+                      <strong>{money(a?.total ?? 0)}</strong>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button type="button" className="sc-btn-tonal mt-3" onClick={() => setLines((ls) => [...ls, emptyLine()])}>
+              <Icon name="plus" size={18} />
+              Agregar línea
+            </button>
+          </section>
+
+            <section className="sc-card">
+              <h2 className="sc-h2">
+                Retenciones que te practica el cliente
+                <InfoTip>
+                  Si tu cliente es agente de retención, al pagarte se queda con este valor y lo paga a la DIAN a tu nombre. No lo pierdes: lo
+                  descuentas de tu impuesto de renta.
+                </InfoTip>
+              </h2>
+              <div className="mt-2">
+                {retRows.map((r) => (
+                  <label key={r.key} className="sc-checkrow">
+                    <input type="checkbox" checked={effective[r.key]} onChange={(e) => toggleRet(r.key, e.target.checked)} />
+                    <span>
+                      {r.label}
+                      <small>
+                        Sobre {money(r.base)}
+                        {r.min > 0 ? (r.base >= r.min ? `. Aplica desde ${money(r.min)}.` : `. No aplica: la base es menor a ${money(r.min)}.`) : "."}
+                      </small>
+                    </span>
+                    <strong>{money(r.amount)}</strong>
+                  </label>
+                ))}
+                {calc.vat > 0 && (
+                  <label className="sc-checkrow">
+                    <input type="checkbox" checked={effective.vat} onChange={(e) => toggleRet("vat", e.target.checked)} />
+                    <span>
+                      Retención de IVA 15 %
+                      <small>Solo si el cliente es gran contribuyente o agente de retención de IVA.</small>
+                    </span>
+                    <strong>{money(calc.ret.vat)}</strong>
+                  </label>
+                )}
+                <div className="sc-checkrow">
+                  <input type="checkbox" aria-label="Retención de ICA" checked={effective.ica} onChange={(e) => toggleRet("ica", e.target.checked)} />
+                  <span>
+                    Retención de ICA
+                    <small>Tarifa por mil según el municipio y tu actividad.</small>
+                    {effective.ica && (
+                      <span className="mt-1 flex items-center gap-2 text-sm">
+                        <input className="sc-input w-24" inputMode="decimal" aria-label="Tarifa de ICA por mil" value={icaRate} onChange={(e) => setIcaRate(e.target.value)} placeholder="Ej.: 7" />
+                        por mil
+                      </span>
+                    )}
+                  </span>
+                  <strong>{money(calc.ret.ica)}</strong>
                 </div>
-                <span className="flex items-baseline justify-between">
-                  <small>{l.kind === "servicio" ? "Servicio" : "Producto"}{toNumber(l.discountPct) ? ` · desc. ${l.discountPct} %` : ""}</small>
-                  <strong>{money(a?.total ?? 0)}</strong>
-                </span>
+                {retRows.length === 0 && calc.vat === 0 && <p className="sc-note">Agrega productos para ver las retenciones.</p>}
               </div>
-            );
-          })}
+              <p className="sc-note mt-2">SimplyCount las propone con los datos del cliente y del producto; puedes cambiarlas.</p>
+              <label className="sc-form-field mt-4">
+                Observaciones para el cliente (opcional)
+                <textarea className="sc-input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej.: orden de compra 4521" />
+              </label>
+            </section>
+
+          <section className="sc-card">
+            <div className="sc-head-row">
+              <h2 className="sc-h2">
+                Así quedará el asiento
+                <InfoTip>Se crea solo al guardar y contabilizar. No tienes que hacerlo a mano; si anulas la factura, se reversa.</InfoTip>
+              </h2>
+              <button type="button" className="sc-link-btn sc-only-mobile" onClick={() => setShowEntry((v) => !v)} aria-expanded={showEntry}>
+                {showEntry ? "Ocultar" : "Ver"}
+              </button>
+            </div>
+            <div className={showEntry ? "mt-2" : "mt-2 sc-hide-mobile"}>
+              {isOpening ? (
+                <p className="text-sm text-gray-600">Esta factura no crea asiento: su valor ya está en tus saldos iniciales.</p>
+              ) : (
+                <EntryTable rows={entry} />
+              )}
+            </div>
+          </section>
         </div>
 
-        <button type="button" className="sc-btn mt-3 text-sm" onClick={() => setLines((ls) => [...ls, emptyLine()])}>
-          + Agregar línea
-        </button>
-      </section>
-
-      <div className="sc-doc-cols">
-        <section className="sc-card">
-          <h2 className="sc-h2">
-            Retenciones que te practica el cliente
-            <InfoTip>
-              Si tu cliente es agente de retención, al pagarte se queda con este valor y lo paga a la DIAN a tu nombre. No lo pierdes: lo
-              descuentas de tu impuesto de renta.
-            </InfoTip>
-          </h2>
-          <div className="mt-2">
-            {retRows.map((r) => (
-              <label key={r.key} className="sc-checkrow">
-                <input type="checkbox" checked={effective[r.key]} onChange={(e) => toggleRet(r.key, e.target.checked)} />
-                <span>
-                  {r.label}
-                  <small>
-                    Sobre {money(r.base)}
-                    {r.min > 0 ? (r.base >= r.min ? `. Aplica desde ${money(r.min)}.` : `. No aplica: la base es menor a ${money(r.min)}.`) : "."}
-                  </small>
-                </span>
-                <strong>{money(r.amount)}</strong>
-              </label>
-            ))}
-            {calc.vat > 0 && (
-              <label className="sc-checkrow">
-                <input type="checkbox" checked={effective.vat} onChange={(e) => toggleRet("vat", e.target.checked)} />
-                <span>
-                  Retención de IVA 15 %
-                  <small>Solo si el cliente es gran contribuyente o agente de retención de IVA.</small>
-                </span>
-                <strong>{money(calc.ret.vat)}</strong>
-              </label>
-            )}
-            <div className="sc-checkrow">
-              <input type="checkbox" aria-label="Retención de ICA" checked={effective.ica} onChange={(e) => toggleRet("ica", e.target.checked)} />
-              <span>
-                Retención de ICA
-                <small>Tarifa por mil según el municipio y tu actividad.</small>
-                {effective.ica && (
-                  <span className="mt-1 flex items-center gap-2 text-sm">
-                    <input className="sc-input w-24" inputMode="decimal" aria-label="Tarifa de ICA por mil" value={icaRate} onChange={(e) => setIcaRate(e.target.value)} placeholder="Ej.: 7" />
-                    por mil
-                  </span>
-                )}
-              </span>
-              <strong>{money(calc.ret.ica)}</strong>
+        {/* Resumen fijo a la derecha (pantallas anchas); en las demás, la barra de abajo */}
+        <aside className="sc-form-aside" aria-label="Resumen de la factura">
+          <section className="sc-card">
+            <h2 className="sc-h2">Resumen</h2>
+            <div className="mt-2">
+              <TotalsBox
+                rows={[
+                  { label: "Subtotal", value: calc.subtotal },
+                  { label: "Descuentos", value: calc.discount, negative: true },
+                  ...calc.vatByRate.filter((v) => v.vat > 0).map((v) => ({ label: `IVA ${v.rate} %`, value: v.vat })),
+                  { label: "Total de la factura", value: calc.total, kind: "total" as const },
+                  { label: "Retenciones", value: calc.ret.total, negative: true },
+                  { label: "Valor a recibir", value: calc.net, kind: "net" as const },
+                ]}
+              />
             </div>
-            {retRows.length === 0 && calc.vat === 0 && <p className="sc-note">Agrega productos para ver las retenciones.</p>}
-          </div>
-          <p className="sc-note mt-2">SimplyCount las propone con los datos del cliente y del producto; puedes cambiarlas.</p>
-          <label className="sc-form-field mt-4">
-            Observaciones para el cliente (opcional)
-            <textarea className="sc-input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej.: orden de compra 4521" />
-          </label>
-        </section>
-
-        <section className="sc-card">
-          <h2 className="sc-h2">Totales</h2>
-          <div className="mt-1">
-            <TotalsBox
-              rows={[
-                { label: "Subtotal", value: calc.subtotal },
-                { label: "Descuentos", value: calc.discount, negative: true },
-                ...calc.vatByRate.filter((v) => v.vat > 0).map((v) => ({ label: `IVA ${v.rate} %`, value: v.vat })),
-                { label: "Total de la factura", value: calc.total, kind: "total" as const },
-                { label: "Retenciones", value: calc.ret.total, negative: true },
-                { label: "Valor a recibir", value: calc.net, kind: "net" as const },
-              ]}
-            />
-          </div>
-          <p className="sc-note mt-2">El valor a recibir es lo que queda por cobrar en la cartera.</p>
-        </section>
+            <div className="sc-from-wide mt-4 flex-col gap-2">
+              <button type="button" className="sc-btn-primary sc-btn-block" disabled={saving || !loaded} onClick={() => handleSave(true)}>
+                {saving ? "Guardando..." : "Guardar y contabilizar"}
+              </button>
+              <button type="button" className="sc-btn sc-btn-block" disabled={saving || !loaded} onClick={() => handleSave(false)}>
+                Guardar borrador
+              </button>
+              {error && <p className="text-sm text-red-700">{error}</p>}
+            </div>
+            <p className="sc-note mt-3">El valor a recibir es lo que queda por cobrar en la cartera.</p>
+          </section>
+        </aside>
       </div>
 
-      <section className="sc-card">
-        <div className="sc-head-row">
-          <h2 className="sc-h2">
-            Así quedará el asiento
-            <InfoTip>Se crea solo al guardar y contabilizar. No tienes que hacerlo a mano; si anulas la factura, se reversa.</InfoTip>
-          </h2>
-          <button type="button" className="sc-link-btn sc-only-mobile" onClick={() => setShowEntry((v) => !v)} aria-expanded={showEntry}>
-            {showEntry ? "Ocultar" : "Ver"}
-          </button>
-        </div>
-        <div className={showEntry ? "mt-2" : "mt-2 sc-hide-mobile"}>
-          {isOpening ? (
-            <p className="text-sm text-gray-600">Esta factura no crea asiento: su valor ya está en tus saldos iniciales.</p>
-          ) : (
-            <EntryTable rows={entry} />
-          )}
-        </div>
-      </section>
+      {error && <p className="sc-below-wide text-red-700">{error}</p>}
 
-      {error && <p className="text-red-700">{error}</p>}
-
-      <section className="sc-paybar" aria-label="Totales de la factura">
+      <section className="sc-paybar sc-below-wide" aria-label="Totales de la factura">
         <div className="sc-paybar-extra">
           <small>Total de la factura</small>
           <strong>{money(calc.total)}</strong>

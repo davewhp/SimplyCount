@@ -6,11 +6,12 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { compactMoney, money } from "@/lib/format";
 import { lastMonths, monthLabel, todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, agingBucket, daysBetween, invoiceState, shortDate } from "@/lib/ventas/calc";
-import { ChartCard, GroupedColumns, RankedBars } from "@/components/charts";
-import { EventsCard, SummaryStrip } from "@/components/panel";
+import { AGING_RAMP, ChartCard, GroupedColumns, RankedBars } from "@/components/charts";
+import { DateChip, EventsCard, PanelHead, SummaryStrip, type StatItem } from "@/components/panel";
+import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
-import { InvoiceTag, VentasNav } from "@/components/ventas-ui";
+import { InvoiceTag } from "@/components/ventas-ui";
 
 export type InvoiceRow = {
   id: string;
@@ -40,6 +41,8 @@ export function toInvoice(r: Record<string, unknown>): InvoiceRow {
     paid: Number(r.paid),
   };
 }
+
+const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 export default function VentasClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
@@ -91,6 +94,23 @@ export default function VentasClient({ companyId }: { companyId: string }) {
   const monthReceipts = receipts.filter((r) => r.receipt_date.slice(0, 7) === month);
   const cobradoMes = monthReceipts.reduce((s, r) => s + r.amount, 0);
 
+  // Comparación justa: contra los mismos días del mes anterior (del 1 al día de hoy)
+  const [ty, tm, td] = today.split("-").map(Number);
+  const [py, pm] = tm === 1 ? [ty - 1, 12] : [ty, tm - 1];
+  const cut = Math.min(td, new Date(Date.UTC(py, pm, 0)).getUTCDate());
+  const prevStart = `${py}-${String(pm).padStart(2, "0")}-01`;
+  const prevEnd = `${py}-${String(pm).padStart(2, "0")}-${String(cut).padStart(2, "0")}`;
+  const inPrev = (d: string) => d >= prevStart && d <= prevEnd;
+  const ventasPrev = posted.filter((i) => !i.is_opening && inPrev(i.issue_date)).reduce((s, i) => s + i.total - i.vat, 0);
+  const cobradoPrev = receipts.filter((r) => inPrev(r.receipt_date)).reduce((s, r) => s + r.amount, 0);
+  const versus = (now: number, before: number, fallback: string): Pick<StatItem, "hint" | "trend" | "trendIcon"> => {
+    if (!(before > 0)) return { hint: fallback };
+    const delta = Math.round((now / before - 1) * 100);
+    const when = `1–${cut} ${MONTHS_SHORT[pm - 1]}.`;
+    if (delta === 0) return { hint: `Igual que el ${when}` };
+    return { hint: `${Math.abs(delta)} % vs. ${when}`, trend: delta > 0 ? "good" : "bad", trendIcon: delta > 0 ? "up" : "down" };
+  };
+
   const months = lastMonths(today, 6);
   const chart = months.map((m) => {
     const [y, mm] = m.split("-").map(Number);
@@ -136,11 +156,21 @@ export default function VentasClient({ companyId }: { companyId: string }) {
 
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
-      <header className="sc-panel-header">
-        <h1>Ventas</h1>
-        <p>Lo que facturas, lo que te deben y lo que ya cobraste. Cifras al {shortDate(today)}.</p>
-      </header>
+      <PanelHead
+        title="Ventas"
+        subtitle="Lo que facturas, lo que te deben y lo que ya cobraste."
+        actions={
+          <>
+            <DateChip>Cifras al {shortDate(today)}</DateChip>
+            {canWrite && (
+              <Link href={`${base}/facturas/nueva`} className="sc-btn-primary">
+                <Icon name="plus" size={18} />
+                Nueva factura
+              </Link>
+            )}
+          </>
+        }
+      />
       {error && <p className="text-red-700">{error}</p>}
 
       {loaded && invoices.length === 0 ? (
@@ -159,17 +189,35 @@ export default function VentasClient({ companyId }: { companyId: string }) {
         <>
           <SummaryStrip
             items={[
-              { label: "Ventas del mes", value: money(ventasMes), icon: "up", hint: `${monthSales.length} factura(s) · sin IVA` },
-              { label: "Por cobrar", value: money(porCobrar), icon: "money", hint: `${open.length} factura(s) abiertas` },
+              {
+                label: "Ventas del mes",
+                value: money(ventasMes),
+                icon: "file",
+                tone: "indigo",
+                ...versus(ventasMes, ventasPrev, `${monthSales.length} factura(s) · sin IVA`),
+              },
+              { label: "Por cobrar", value: money(porCobrar), icon: "clock", tone: "lav", hint: `${open.length} factura(s) abiertas` },
               {
                 label: "Vencido",
                 value: money(vencido),
-                icon: "calendar",
-                hint: porCobrar ? `${((vencido / porCobrar) * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 })} % de la cartera` : "Nada vencido",
+                icon: "alert",
+                tone: "coral",
+                ...(vencido > 0
+                  ? {
+                      hint: `${((vencido / porCobrar) * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 })} % de la cartera`,
+                      trend: "bad" as const,
+                      trendIcon: "warn" as const,
+                    }
+                  : { hint: "Nada vencido" }),
               },
-              { label: "Cobrado este mes", value: money(cobradoMes), icon: "bank", hint: `${monthReceipts.length} cobro(s)` },
+              {
+                label: "Cobrado este mes",
+                value: money(cobradoMes),
+                icon: "check-circle",
+                tone: "mint",
+                ...versus(cobradoMes, cobradoPrev, `${monthReceipts.length} cobro(s)`),
+              },
             ]}
-            action={canWrite ? { label: "Nueva factura", href: `${base}/facturas/nueva` } : undefined}
           />
 
           <div className="sc-panel-grid">
@@ -212,10 +260,17 @@ export default function VentasClient({ companyId }: { companyId: string }) {
                     </h3>
                   </div>
                 </header>
-                <RankedBars data={AGING_BUCKETS.map((label, k) => ({ label, value: aging[k] }))} format={money} keepOrder />
-                <p className="sc-note mt-3">
-                  Vencido: <strong>{money(vencido)}</strong> de {money(porCobrar)}.
-                </p>
+                <RankedBars data={AGING_BUCKETS.map((label, k) => ({ label, value: aging[k] }))} format={money} keepOrder colors={AGING_RAMP} />
+                {vencido > 0 ? (
+                  <p className="sc-alert mt-4 flex items-start gap-2 text-sm" data-tone="warn">
+                    <Icon name="warn" size={18} />
+                    <span>
+                      Vencido: <strong>{money(vencido)}</strong> de {money(porCobrar)}.
+                    </span>
+                  </p>
+                ) : (
+                  <p className="sc-note mt-3">Nada vencido.</p>
+                )}
               </section>
               <EventsCard title="Vencimientos" events={events} empty="No hay facturas por vencer esta semana ni vencidas." />
             </div>
@@ -223,8 +278,8 @@ export default function VentasClient({ companyId }: { companyId: string }) {
 
           <section className="flex flex-col gap-3">
             <div className="sc-head-row">
-              <h2 className="text-xl">Últimas facturas</h2>
-              <Link href={`${base}/facturas`} className="text-sm underline">
+              <h2 className="sc-h2">Últimas facturas</h2>
+              <Link href={`${base}/facturas`} className="sc-link-btn">
                 Ver todas
               </Link>
             </div>
@@ -279,7 +334,7 @@ export default function VentasClient({ companyId }: { companyId: string }) {
                         <InvoiceTag state={invoiceState(i, today)} />
                       </td>
                       <td className="text-right">
-                        <Link href={`${base}/facturas/${i.id}`} className="sc-btn text-sm">
+                        <Link href={`${base}/facturas/${i.id}`} className="sc-btn sc-btn-sm">
                           Ver
                         </Link>
                       </td>

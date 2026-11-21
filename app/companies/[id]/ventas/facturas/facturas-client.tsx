@@ -7,7 +7,7 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { invoiceState, shortDate, type InvoiceState } from "@/lib/ventas/calc";
 import EmptyState from "@/components/empty-state";
-import { InvoiceTag, VentasNav } from "@/components/ventas-ui";
+import { InvoiceTag } from "@/components/ventas-ui";
 import { INVOICE_COLUMNS, toInvoice, type InvoiceRow } from "../ventas-client";
 
 const FILTERS: { key: "todas" | InvoiceState | "abiertas"; label: string }[] = [
@@ -73,7 +73,6 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
 
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
       <header className="sc-head-row">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl">Facturas de venta</h1>

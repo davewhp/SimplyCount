@@ -7,7 +7,7 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { receiptLabel, shortDate } from "@/lib/ventas/calc";
 import EmptyState from "@/components/empty-state";
-import { METHOD_LABEL, VentasNav } from "@/components/ventas-ui";
+import { METHOD_LABEL } from "@/components/ventas-ui";
 
 type Receipt = {
   id: string;
@@ -100,7 +100,6 @@ export default function CobrosClient({ companyId }: { companyId: string }) {
   const base = `/companies/${companyId}/ventas`;
   return (
     <main className="sc-page sc-page-wide">
-      <VentasNav companyId={companyId} />
       <header className="sc-head-row">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl">Cobros</h1>

@@ -17,7 +17,7 @@ import { days360, formatDate, formatPeriod, periodAfter, periodContaining, today
 import { money } from "@/lib/format";
 import InfoTip from "@/components/info-tip";
 import EmptyState from "@/components/empty-state";
-import { Breakdown, PayrollNav } from "@/components/payroll-ui";
+import { Breakdown } from "@/components/payroll-ui";
 import { savePayrollRun } from "../actions";
 
 type Employee = {
@@ -251,7 +251,6 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
 
   return (
     <main className="sc-page gap-6">
-      <PayrollNav companyId={companyId} />
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl">{runId ? "Editar liquidación" : "Liquidar nómina"}</h1>
         <p className="text-sm text-gray-600">

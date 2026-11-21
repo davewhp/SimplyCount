@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import logo from "@/public/logo.png";
+import LogoMark from "@/components/logo";
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -123,7 +122,9 @@ export default function LoginPage() {
   return (
     <div className="sc-login">
       <header className="sc-login-brand">
-        <Image src={logo} alt="" width={52} height={52} loading="eager" className="sc-login-logo" />
+        <span className="sc-login-logo">
+          <LogoMark size={40} />
+        </span>
         <div>
           <span>SimplyCount</span>
           <small>Contabilidad multiempresa</small>

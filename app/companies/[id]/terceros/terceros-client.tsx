@@ -266,8 +266,8 @@ export default function TercerosClient({ companyId }: { companyId: string }) {
               </td>
               <td>
                 <span className="flex flex-wrap gap-1">
-                  {t.is_customer && <span className="sc-tag">Cliente</span>}
-                  {t.is_supplier && <span className="sc-tag">Proveedor</span>}
+                  {t.is_customer && <span className="sc-tag" data-kind="client">Cliente</span>}
+                  {t.is_supplier && <span className="sc-tag" data-kind="supplier">Proveedor</span>}
                 </span>
               </td>
               <td>{t.city || "—"}</td>

@@ -6,7 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { OVERTIME_TYPES } from "@/lib/payroll/calc";
 import { formatDate, formatPeriod } from "@/lib/payroll/dates";
-import { PayrollNav, itemToBreakdown } from "@/components/payroll-ui";
+import { itemToBreakdown } from "@/components/payroll-ui";
 
 type Item = Record<string, unknown> & { id: string; employee_name: string; doc_type: string; doc_number: string };
 type Run = { period_start: string; period_end: string; payment_date: string; status: string };
@@ -42,7 +42,6 @@ export default function DesprendiblesClient({ companyId, runId }: { companyId: s
   return (
     <main className="sc-page gap-6">
       <div className="sc-noprint flex flex-col gap-4">
-        <PayrollNav companyId={companyId} />
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <h1 className="text-3xl">Desprendibles de pago</h1>

@@ -1,42 +1,35 @@
 "use client";
 
-// Piezas comunes de Ventas: pestañas, etiqueta de estado, tabla de asiento y caja de totales.
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+// Piezas comunes de Ventas: etiqueta de estado, tabla de asiento y caja de totales.
 import { money } from "@/lib/format";
+import { Icon, type IconName } from "@/components/icons";
 import { nitCheckDigit } from "@/lib/payroll/bank-files";
 import { INVOICE_STATE, type EntryRow, type InvoiceState } from "@/lib/ventas/calc";
 
-export function VentasNav({ companyId }: { companyId: string }) {
-  const pathname = usePathname();
-  const base = `/companies/${companyId}/ventas`;
-  const tabs = [
-    { label: "Inicio", href: base, exact: true },
-    { label: "Facturas", href: `${base}/facturas` },
-    { label: "Cobros", href: `${base}/cobros` },
-    { label: "Cartera", href: `${base}/cartera` },
-  ];
+// Cada estado lleva texto e ícono, para no depender solo del color
+const TAG_ICON: Record<string, IconName> = {
+  draft: "pencil",
+  reversed: "ban",
+  paid: "check",
+  due: "alert",
+  partial: "half",
+  open: "clock",
+  posted: "check-circle",
+};
+
+export function StatusTag({ status, children }: { status: string; children: React.ReactNode }) {
+  const icon = TAG_ICON[status];
   return (
-    <nav className="sc-subnav sc-noprint" aria-label="Ventas">
-      {tabs.map((t) => {
-        const active = t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(t.href + "/");
-        return (
-          <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}>
-            {t.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <span className="sc-tag" data-status={status}>
+      {icon && <Icon name={icon} size={13} stroke={2} />}
+      {children}
+    </span>
   );
 }
 
 export function InvoiceTag({ state }: { state: InvoiceState }) {
   const s = INVOICE_STATE[state];
-  return (
-    <span className="sc-tag" data-status={s.tag}>
-      {s.label}
-    </span>
-  );
+  return <StatusTag status={s.tag}>{s.label}</StatusTag>;
 }
 
 export function EntryTable({ rows, compact = false }: { rows: EntryRow[]; compact?: boolean }) {
