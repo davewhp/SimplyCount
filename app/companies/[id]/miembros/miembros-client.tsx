@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import { inviteMember } from "./actions";
 
 type Role = "owner" | "accountant" | "viewer";
 type Member = { user_id: string; email: string; role: Role };
@@ -72,18 +73,13 @@ export default function MiembrosClient({ companyId }: { companyId: string }) {
     setError(null);
     setStatus(null);
     setBusy(true);
-    const supabase = createSupabaseBrowserClient();
-    const { data, error: rpcError } = await supabase.rpc("invite_member", {
-      p_company_id: companyId,
-      p_email: email,
-      p_role: role,
-    });
+    const result = await inviteMember(companyId, email, role);
     setBusy(false);
-    if (rpcError) {
-      setError(rpcError.message);
+    if (result.error) {
+      setError(result.error);
       return;
     }
-    setStatus(String(data));
+    setStatus(result.message ?? "Invitación enviada.");
     setEmail("");
     load();
   }
