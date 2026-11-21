@@ -4,6 +4,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import logo from "@/public/logo.png";
 
 type Item = { label: string; path: string };
@@ -35,19 +36,32 @@ export default function Shell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
   const items = companyId ? [...companyItems(companyId), ...GLOBAL_ITEMS] : GLOBAL_ITEMS;
 
   return (
     <div className="sc-shell">
-      <aside className="sc-side">
-        <div className="sc-side-brand">
-          <Image src={logo} alt="" width={38} height={38} className="sc-side-logo" />
-          <div>
-            SimplyCount
-            <small>Contabilidad multiempresa</small>
+      <aside className="sc-side" data-open={menuOpen ? "" : undefined}>
+        <div className="sc-side-top">
+          <div className="sc-side-brand">
+            <Image src={logo} alt="" width={38} height={38} className="sc-side-logo" />
+            <div>
+              SimplyCount
+              <small>Contabilidad multiempresa</small>
+            </div>
           </div>
+          {/* Solo visible en pantallas pequeñas */}
+          <button
+            type="button"
+            className="sc-menu-btn"
+            aria-expanded={menuOpen}
+            aria-controls="sc-nav"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? "Cerrar" : "Menú"}
+          </button>
         </div>
-        <nav aria-label="Principal">
+        <nav id="sc-nav" aria-label="Principal">
           {items.map((item) => {
             const active = pathname === item.path || pathname.startsWith(item.path + "/");
             return (
@@ -55,6 +69,7 @@ export default function Shell({
                 key={item.path}
                 href={item.path}
                 aria-current={active ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
               >
                 {item.label}
               </Link>
