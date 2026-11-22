@@ -5,8 +5,9 @@
  * configuración inicial, saldos iniciales, terceros, productos, facturas (pagadas, abonadas,
  * vencidas, de contado, anulada y en borrador), cobros (con anticipos y uno anulado), cartera por
  * edades, deterioro de cartera (dos cierres) y una factura castigada (con su recuperación en la
- * primera empresa), tesorería, compras y costo de ventas, nómina de seis meses con su pago y PILA, pagos de
- * retenciones e IVA, asientos (uno reversado y borradores), conciliación bancaria e invitaciones.
+ * primera empresa), tesorería, compras de mercancía con inventario y kardex (el costo de ventas lo registra la app),
+ * facturas de proveedores de servicios y sus pagos, nómina de seis meses con su pago y PILA, pagos de
+ * retenciones e IVA desde Impuestos, cierre de los dos últimos meses completos, asientos (uno reversado y borradores), conciliación bancaria e invitaciones.
  * Las fechas son relativas al día en que se genera: los paneles siempre se ven al día. Todo se
  * registra con las mismas funciones que usa la app, así que los saldos cuadran como en la vida real.
  *
@@ -37,19 +38,14 @@ import {
 import { calculatePayroll, emptyNovelties, type Novelties } from "../../lib/payroll/calc";
 import { paramsFor } from "../../lib/payroll/params";
 import { nitCheckDigit } from "../../lib/payroll/bank-files";
+import { calculatePurchase, expenseName, suggestPurchaseRetentions, NO_PURCHASE_RET, type PurchaseLineInput, type PurchaseWithholding } from "../../lib/compras/calc";
 
 // ---------------------------------------------------------------------------------------------
-// Argumentos y fechas
-const args = process.argv.slice(2);
-const email = args.find((a) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a));
-const hoyArg = args.find((a) => /^--hoy=\d{4}-\d{2}-\d{2}$/.test(a))?.slice(6);
-const detail = args.includes("--detalle");
-if (!email) {
-  console.error("Uso: npm run demo -- correo-del-usuario-demo@dominio.com");
-  process.exit(1);
-}
+// Todo el archivo SQL se arma dentro de esta función (también la usa la ruta /api/demo-sql para cargarlo en Supabase)
+export function generateDemoSql(email: string, opts: { hoy?: string; detail?: boolean } = {}) {
 // Hoy en Bogotá (UTC-5), salvo que se indique otra fecha para pruebas
-const today = hoyArg ?? new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+const today = opts.hoy ?? new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+const detail = !!opts.detail;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
@@ -176,6 +172,9 @@ type Employee = {
 };
 type Treasury = { key: string; kind: "caja" | "banco" | "ahorros" | "billetera"; bank?: string; name: string; last4?: string; balance: number };
 type Expense = { day: number; concept: string; tr: string; desc: string; range: [number, number] };
+// Factura de un proveedor de servicios o gastos (se registra en Compras y se paga a su vencimiento)
+type Bill = { key: string; supplier: string; day: number; every?: number; category: string; desc: string; amount: [number, number]; withholding: PurchaseWithholding; vat: Vat; term: number };
+
 type Company = {
   key: string;
   name: string;
@@ -193,7 +192,10 @@ type Company = {
   perMonth: number[]; // facturas por mes (seis meses completos y el actual)
   revenue: [number, number]; // ventas del mes sin IVA: la meta del primer mes y la del último (el negocio crece)
   expenses: Expense[];
-  purchases?: { rate: number; costRate: number; suppliers: string[] }; // compras y costo de ventas (comercio)
+  // Comercio con inventario: costo frente al precio, proveedor de cada producto, mínimos y productos que terminan con poco inventario
+  purchases?: { costRate: number; supplierOf: Record<string, string>; min: Record<string, number>; lowAtEnd: string[]; opening: { supplier: string; lines: [string, number][]; daysBefore: number }[] };
+  bills?: Bill[];
+  taxPending?: boolean; // deja sin pagar la retención del último mes completo (para registrar el pago en la demo)
   openingInvoices: { client: string; daysBefore: number; lines: [string, number][] }[];
   advanceClient?: string;
   openAdvance?: { client: string; amount: number; daysAgo: number; ref: string }; // anticipo que queda como saldo a favor
@@ -224,7 +226,6 @@ const c1: Company = {
     { code: "1435", amount: 96_000_000 },
     { code: "1520", amount: 38_000_000 },
     { code: "1592", amount: 9_500_000 },
-    { code: "2205", amount: 18_000_000 },
   ],
   terceros: [
     { key: "palmar", name: "Constructora Palmar SAS", doc: "900456781", resp: ["O-13"], email: "compras@palmar.example", phone: "605 300 1101", address: "Cra. 54 # 72-80", city: "Barranquilla", term: 60, weight: 4 },
@@ -236,6 +237,9 @@ const c1: Company = {
     { key: "sabor", name: "Restaurante Sabor Costeño SAS", doc: "901556677", resp: ["O-47"], withholds: false, email: "gerencia@saborcosteno.example", phone: "605 300 1107", address: "Calle 72 # 43-10", city: "Barranquilla", term: 15, weight: 2, slow: true },
     { key: "ruiz", name: "María Fernanda Ruiz", natural: true, doc: "1045678901", vatResponsible: false, resp: ["R-99-PN"], withholds: false, email: "mfruiz@correo.example", phone: "300 000 1108", address: "Calle 98 # 52-14", city: "Barranquilla", term: 0, weight: 1, cash: 1 },
     { key: "toner", name: "Importadora Andina de Tóner SAS", doc: "900889900", customer: false, supplier: true, email: "ventas@andinatoner.example", phone: "601 300 1109", address: "Av. Américas # 68-40", city: "Bogotá", term: 30 },
+    { key: "bodegas", name: "Inversiones Prado Bodegas SAS", doc: "901448812", customer: false, supplier: true, email: "arriendos@pradobodegas.example", phone: "605 300 1121", address: "Cl. 30 # 1-25 Bodega 4", city: "Barranquilla", term: 5 },
+    { key: "montacargas", name: "Montacargas del Norte SAS", doc: "900771456", customer: false, supplier: true, email: "servicio@montanorte.example", phone: "605 300 1122", address: "Vía 40 # 85-12", city: "Barranquilla", term: 30 },
+    { key: "contadores", name: "Rueda & Asociados Contadores SAS", doc: "901339027", customer: false, supplier: true, email: "contabilidad@rueda.example", phone: "605 300 1123", address: "Cra. 53 # 82-86 Of. 402", city: "Barranquilla", term: 15 },
     { key: "papeles", name: "Papeles del Norte SAS", doc: "900112233", customer: false, supplier: true, email: "facturacion@papelesdelnorte.example", phone: "605 300 1110", address: "Vía 40 # 75-200", city: "Barranquilla", term: 30 },
     { key: "ribera", name: "Transportes Ribera SAS", doc: "901334455", customer: false, supplier: true, email: "operaciones@ribera.example", phone: "605 300 1111", address: "Calle 6 # 4-22", city: "Malambo", term: 15 },
   ],
@@ -267,7 +271,21 @@ const c1: Company = {
     { day: 28, concept: "GTO_FIN", tr: "banco", desc: "Comisiones y gastos bancarios", range: [38_000, 64_000] },
     { day: 28, concept: "ING_FIN", tr: "ahorros", desc: "Rendimientos financieros de la cuenta de ahorros", range: [92_000, 148_000] },
   ],
-  purchases: { rate: 0.58, costRate: 0.6, suppliers: ["toner", "papeles"] },
+  purchases: {
+    costRate: 0.6,
+    supplierOf: { pap: "papeles", caf: "papeles", det: "papeles", bol: "papeles", ton: "toner", sil: "toner", esc: "toner" },
+    min: { pap: 60, ton: 10, caf: 30, sil: 4, esc: 3 },
+    lowAtEnd: ["esc", "ton"],
+    opening: [
+      { supplier: "toner", lines: [["ton", 24], ["sil", 6]], daysBefore: 12 },
+      { supplier: "papeles", lines: [["pap", 300], ["bol", 80]], daysBefore: 20 },
+    ],
+  },
+  bills: [
+    { key: "arriendo", supplier: "bodegas", day: 1, category: "512010", desc: "Arriendo de la bodega y oficinas", amount: [6_500_000, 6_500_000], withholding: "arrendamientos", vat: "19", term: 5 },
+    { key: "montacargas", supplier: "montacargas", day: 9, every: 2, category: "5145", desc: "Mantenimiento preventivo del montacargas", amount: [780_000, 1_150_000], withholding: "servicios", vat: "19", term: 30 },
+    { key: "contador", supplier: "contadores", day: 26, category: "511030", desc: "Asesoría contable y tributaria", amount: [2_200_000, 2_200_000], withholding: "honorarios", vat: "19", term: 15 },
+  ],
   openingInvoices: [
     { client: "marazul", daysBefore: 18, lines: [["sil", 6], ["pap", 120]] },
     { client: "sabor", daysBefore: 40, lines: [["caf", 60], ["det", 12], ["bol", 40]] },
@@ -306,10 +324,11 @@ const c2: Company = {
     { key: "altamar", name: "Grupo Empresarial Altamar SAS", doc: "900998877", resp: ["O-13"], email: "proveedores@altamar.example", phone: "601 300 2101", address: "Calle 93 # 11-28", city: "Bogotá", term: 60, ica: 9.66, weight: 4 },
     { key: "farmavida", name: "Cadena de Farmacias Vida SAS", doc: "901445566", resp: ["O-23"], email: "cuentasporpagar@farmavida.example", phone: "604 300 2102", address: "Cra. 43A # 1-50", city: "Medellín", term: 45, weight: 3 },
     { key: "logistica", name: "Logística Integral del Caribe SAS", doc: "901667788", email: "pagos@logisticacaribe.example", phone: "605 300 2103", address: "Zona Franca, bodega 12", city: "Barranquilla", term: 30, weight: 3 },
+    { key: "bufete", name: "Ramírez Abogados SAS", doc: "901785540", customer: false, supplier: true, email: "admin@ramirezabogados.example", phone: "601 300 2123", address: "Cra. 11 # 82-01 Of. 801", city: "Bogotá", term: 15 },
     { key: "universidad", name: "Fundación Universitaria del Norte", doc: "890112233", email: "compras@funorte.example", phone: "605 300 2104", address: "Km 5 vía a Puerto Colombia", city: "Barranquilla", term: 45, weight: 2 },
     { key: "clinica", name: "Clínica Santa Lucía SAS", doc: "900223344", email: "sistemas@santalucia.example", phone: "602 300 2105", address: "Av. 6N # 23-61", city: "Cali", term: 30, weight: 2, groupPays: true },
     { key: "monteverde", name: "Inversiones Monteverde SAS", doc: "901889911", email: "gerencia@monteverde.example", phone: "602 300 2106", address: "Calle 5 # 38-14", city: "Cali", term: 30, weight: 1, slow: true },
-    { key: "nube", name: "Nube Andina SAS", doc: "901778899", customer: false, supplier: true, email: "facturas@nubeandina.example", phone: "601 300 2107", address: "Cra. 7 # 71-21", city: "Bogotá", term: 30 },
+    { key: "nube", name: "Nube Andina SAS", doc: "901778899", customer: false, supplier: true, resp: ["O-13", "O-15"], email: "facturas@nubeandina.example", phone: "601 300 2107", address: "Cra. 7 # 71-21", city: "Bogotá", term: 30 },
     { key: "cowork", name: "Coworking Distrito Creativo SAS", doc: "901990011", customer: false, supplier: true, email: "admin@distritocreativo.example", phone: "604 300 2108", address: "Calle 10 # 40-20", city: "Medellín", term: 15 },
   ],
   products: [
@@ -328,8 +347,6 @@ const c2: Company = {
   perMonth: [5, 6, 5, 6, 6, 6, 0],
   revenue: [46_000_000, 68_000_000],
   expenses: [
-    { day: 3, concept: "PAG_SERV", tr: "banco", desc: "Coworking y servicios de oficina · Distrito Creativo SAS", range: [3_200_000, 3_200_000] },
-    { day: 8, concept: "PAG_SERV", tr: "banco", desc: "Servicios de nube y licencias · Nube Andina SAS", range: [1_450_000, 2_150_000] },
     { day: 14, concept: "PAG_SERV", tr: "banco", desc: "Telefonía móvil e internet", range: [260_000, 320_000] },
     { day: 20, concept: "GTO_DIV", tr: "caja", desc: "Cafetería y elementos de oficina", range: [80_000, 160_000] },
     { day: 28, concept: "GTO_FIN", tr: "banco", desc: "Comisiones y gastos bancarios", range: [28_000, 46_000] },
@@ -341,6 +358,12 @@ const c2: Company = {
     support: "Concepto del abogado externo: el deudor no tiene bienes embargables; se agotó el cobro prejurídico y jurídico.",
   },
   walkIn: "logistica",
+  bills: [
+    { key: "cowork", supplier: "cowork", day: 3, category: "513595", desc: "Coworking y servicios de oficina", amount: [3_200_000, 3_200_000], withholding: "servicios", vat: "19", term: 10 },
+    { key: "nube", supplier: "nube", day: 8, category: "513520", desc: "Servicios de nube y licencias", amount: [1_450_000, 2_150_000], withholding: "servicios", vat: "19", term: 30 },
+    { key: "legal", supplier: "bufete", day: 20, every: 2, category: "511025", desc: "Asesoría jurídica", amount: [1_800_000, 2_400_000], withholding: "honorarios", vat: "19", term: 15 },
+  ],
+  taxPending: true,
   openAdvance: { client: "universidad", amount: 6_000_000, daysAgo: 9, ref: "Anticipo diplomado de diciembre" },
   invite: { email: "gerencia@andina.example", role: "viewer" },
 };
@@ -617,6 +640,19 @@ end if;
 -- Limpieza de la demo anterior (en este orden por las llaves que lo exigen)
 create temp table demo_old on commit drop as
   select id from public.companies where created_by = pg_temp.idx('user') and nit in (${allNits});
+-- Primero se reabre todo: los periodos cerrados no dejan borrar asientos
+perform set_config('simplycount.closing', 'on', true);
+update public.companies set closed_through = null where id in (select id from demo_old) and closed_through is not null;
+perform set_config('simplycount.closing', 'off', true);
+delete from public.tax_payments where company_id in (select id from demo_old);
+delete from public.period_closings where company_id in (select id from demo_old);
+delete from public.supplier_payment_applications where company_id in (select id from demo_old);
+delete from public.supplier_payments where company_id in (select id from demo_old);
+delete from public.inventory_movements where company_id in (select id from demo_old);
+delete from public.inventory_adjustments where company_id in (select id from demo_old);
+delete from public.purchase_invoice_lines where invoice_id in (select id from public.purchase_invoices where company_id in (select id from demo_old));
+delete from public.purchase_invoices where company_id in (select id from demo_old);
+delete from public.inventory_items where company_id in (select id from demo_old);
 delete from public.impairment_lines where company_id in (select id from demo_old);
 delete from public.impairment_runs where company_id in (select id from demo_old);
 delete from public.receivable_writeoffs where company_id in (select id from demo_old);
@@ -673,14 +709,115 @@ insert into demo_ids select ${q(`${C}.t.${t.key}`)}, id from t;`);
 
   note("Productos y servicios");
   for (const p of c.products) {
-    sql(`with p as (insert into public.products (company_id, kind, name, code, unit, price, vat, withholding, income_account)
-  values (${id(C)}, ${q(p.kind)}, ${q(p.name)}, ${q(p.code)}, ${q(p.unit)}, ${p.price}, ${q(p.vat)}, ${q(p.withholding)}, ${q(p.income)}) returning id)
+    const tracked = !!c.purchases && p.kind === "producto";
+    sql(`with p as (insert into public.products (company_id, kind, name, code, unit, price, vat, withholding, income_account, track_stock, min_stock)
+  values (${id(C)}, ${q(p.kind)}, ${q(p.name)}, ${q(p.code)}, ${q(p.unit)}, ${p.price}, ${q(p.vat)}, ${q(p.withholding)}, ${q(p.income)}, ${tracked}, ${tracked ? (c.purchases!.min[p.key] ?? 0) : 0}) returning id)
 insert into demo_ids select ${q(`${C}.p.${p.key}`)}, id from p;`);
   }
 
   // Facturas planeadas
   const invs = planInvoices(c);
   assignFates(c, invs);
+
+  // Compras: mismo cálculo que la app (retenciones sugeridas según el proveedor y las bases)
+  type PInv = { key: string; supplier: Tercero; number: string; issue: string; due: string; net: number; opening: boolean };
+  const pinvs: PInv[] = [];
+  const retentionByMonth = new Map<string, number>(); // retenciones practicadas en compras, por mes
+  const purchaseVatByMonth = new Map<string, number>(); // IVA descontable de compras, por mes
+  const supplierSeq = new Map<string, number>();
+  const savePurchase = (supplier: Tercero, issue: string, plines: PurchaseLineInput[], opts: { opening?: boolean; term?: number } = {}) => {
+    const uvt = paramsFor(issue).uvt;
+    const base0 = calculatePurchase(plines, NO_PURCHASE_RET, uvt, true);
+    const choice = suggestPurchaseRetentions(
+      { responsibilities: supplier.resp ?? [], vatResponsible: supplier.vatResponsible !== false },
+      { withholdingAgent: true, largeTaxpayer: false },
+      base0.bases,
+      base0.vat,
+      uvt,
+      0,
+    );
+    const calc = calculatePurchase(plines, choice, uvt, true);
+    const seq = (supplierSeq.get(supplier.key) ?? between(1200, 8800)) + between(3, 40);
+    supplierSeq.set(supplier.key, seq);
+    const number = `${supplier.key.slice(0, 2).toUpperCase()}-${seq}`;
+    const term = opts.term ?? supplier.term ?? 30;
+    const due = addDays(issue, term);
+    const key = `${C}.pi.${pinvs.length + 1}`;
+    const header = {
+      tercero_id: `@${C}.t.${supplier.key}`,
+      supplier_number: number,
+      issue_date: issue,
+      due_date: due,
+      payment_form: "credito",
+      term_days: term,
+      is_opening: !!opts.opening,
+      notes: opts.opening ? "Factura anterior a la fecha de corte" : "",
+      ica_rate: 0,
+      ret_goods: calc.ret.goods,
+      ret_services: calc.ret.services,
+      ret_fees: calc.ret.fees,
+      ret_rent: calc.ret.rent,
+      ret_vat: calc.ret.vat,
+      ret_ica: calc.ret.ica,
+    };
+    const lines = calc.lines.map((l) => ({
+      line_type: l.lineType,
+      product_id: l.productId,
+      account_code: l.accountCode,
+      account_name: l.accountName,
+      description: l.description,
+      withholding: l.withholding,
+      quantity: l.quantity,
+      unit_price: l.unitPrice,
+      discount_pct: l.discountPct,
+      vat: l.vat,
+    }));
+    sql(`perform pg_temp.put(${q(key)}, public.save_purchase_invoice(${id(C)}, null, ${j(header)}, ${j(lines)}));`);
+    sql(`perform public.post_purchase_invoice(${id(key)});`);
+    if (!opts.opening) {
+      const m0 = `${issue.slice(0, 7)}-01`;
+      retentionByMonth.set(m0, (retentionByMonth.get(m0) ?? 0) + calc.ret.total - calc.ret.ica);
+      purchaseVatByMonth.set(m0, (purchaseVatByMonth.get(m0) ?? 0) + calc.vat);
+    }
+    const inv = { key, supplier, number, issue, due, net: calc.net, opening: !!opts.opening };
+    pinvs.push(inv);
+    return inv;
+  };
+
+  // Inventario (comercio): existencias simuladas en el mismo orden en que se registran, para que cada venta tenga con qué
+  const P = c.purchases;
+  const trackedP = P ? c.products.filter((p) => p.kind === "producto") : [];
+  const stock = new Map<string, number>(trackedP.map((p) => [p.key, 0]));
+  const baseCost = new Map<string, number>();
+  const movesOf = (inv: Inv) => {
+    const m = new Map<string, number>();
+    inv.calc.lines.forEach((l, k) => {
+      const pkey = (inv.lineKeys[k] ?? "").slice(C.length + 3);
+      if (stock.has(pkey)) m.set(pkey, (m.get(pkey) ?? 0) + l.quantity);
+    });
+    return m;
+  };
+  const packOf = (p: Product) => (p.price >= 500_000 ? 1 : p.price >= 100_000 ? 5 : 10);
+  const invLine = (k: string, qty: number, cost: number): PurchaseLineInput => {
+    const p = c.products.find((x) => x.key === k)!;
+    return { lineType: "inventario", productId: `@${C}.p.${k}`, accountCode: "1435", accountName: "Inventario de mercancías", description: p.name, withholding: "compras", quantity: qty, unitPrice: cost, discountPct: 0, vat: p.vat };
+  };
+  const avg = new Map<string, number>(); // unidades vendidas por mes
+  for (const inv of invs) if (!inv.opening && inv.fate !== "draft") for (const [k, n] of movesOf(inv)) avg.set(k, (avg.get(k) ?? 0) + n / 6.5);
+  if (P) {
+    note("Inventario inicial a la fecha de corte (su valor es el saldo inicial de la cuenta 1435)");
+    const items = trackedP.map((p) => {
+      const cost = roundTo((p.price * P.costRate * between(95, 104)) / 100, 100);
+      baseCost.set(p.key, cost);
+      const pack = packOf(p);
+      const quantity = Math.max(P.min[p.key] ?? 0, Math.ceil(((avg.get(p.key) ?? 0) * 1.1) / pack) * pack);
+      stock.set(p.key, quantity);
+      return { product_id: `@${C}.p.${p.key}`, quantity, unit_cost: cost };
+    });
+    sql(`perform public.set_opening_stock(${id(C)}, ${j(items)});`);
+    const value = items.reduce((t, x) => t + x.quantity * x.unit_cost, 0);
+    c.otherBalances = c.otherBalances.map((b) => (b.code === "1435" ? { ...b, amount: value } : b));
+  }
   const saveInvoice = (inv: Inv) => {
     const header = {
       tercero_id: `@${C}.t.${inv.client.key}`,
@@ -719,7 +856,17 @@ insert into demo_ids select ${q(`${C}.p.${p.key}`)}, id from p;`);
     saveInvoice(inv);
     sql(`perform public.post_sales_invoice(${id(inv.key)});`);
   }
+  if (P) {
+    sql(`perform public.ensure_account(${id(C)}, '220505', 'Proveedores nacionales', 'credit');`);
+    for (const o of P.opening) {
+      const supplier = c.terceros.find((t) => t.key === o.supplier)!;
+      savePurchase(supplier, addDays(cutoff, -o.daysBefore), o.lines.map(([k, n]) => invLine(k, n, baseCost.get(k)!)), { opening: true });
+    }
+  }
   const others = c.otherBalances.map((b) => `  jsonb_build_object('account_id', ${acc(C, b.code)}, 'amount', ${b.amount})`);
+  if (pinvs.some((i) => i.opening)) {
+    others.unshift(`  jsonb_build_object('account_id', ${acc(C, "220505")}, 'amount', (select sum(net_total) from public.purchase_invoices where company_id = ${id(C)} and is_opening))`);
+  }
   if (invs.some((i) => i.opening)) {
     others.unshift(`  jsonb_build_object('account_id', ${acc(C, "130505")}, 'amount', (select sum(net_total) from public.sales_invoices where company_id = ${id(C)} and is_opening))`);
   }
@@ -736,18 +883,87 @@ insert into demo_ids select ${q(`${C}.e.${e.key}`)}, id from e;`);
 values (${id(C)}, 'mensual', true, ${id(tr(c.bank))}, ${q(`2010000${payerLast4}`)}, 'corriente');`);
 
   // Ventas del periodo
-  note("Facturas de venta (contabilizadas, de contado, anulada y en borrador)");
+  // En el comercio, las compras de mercancía van intercaladas con las ventas: al contabilizar cada venta la app
+  // descarga el inventario al costo promedio y registra el costo de ventas
+  note(P ? "Compras de mercancía, facturas de venta y conteo de inventario, en orden de fecha" : "Facturas de venta (contabilizadas, de contado, anulada y en borrador)");
   const regular = invs.filter((i) => !i.opening).sort((a, b) => (a.issue < b.issue ? -1 : 1));
-  for (const inv of regular) {
+  const evs: { date: string; order: number; run: () => void }[] = [];
+  const postSale = (inv: Inv) => {
     saveInvoice(inv);
-    if (inv.fate === "draft") continue;
+    if (inv.fate === "draft") return;
+    for (const [k, n] of movesOf(inv)) {
+      const have = stock.get(k)!;
+      if (have < n) throw new Error(`${c.name}: no alcanza el inventario de ${k} para ${inv.number} (${have} < ${n})`);
+      stock.set(k, have - n);
+    }
     if (inv.form === "contado") {
       sql(`perform public.post_sales_invoice(${id(inv.key)}, ${id(tr(inv.cashTr!))}, ${q(inv.cashMethod!)});`);
       flow(inv.cashTr!, inv.issue, inv.calc.net);
     } else {
       sql(`perform public.post_sales_invoice(${id(inv.key)});`);
     }
-    if (inv.fate === "void") sql(`perform public.void_sales_invoice(${id(inv.key)}, ${d(inv.voidOn!)}, false);`);
+  };
+  for (const inv of regular) evs.push({ date: inv.issue, order: 2, run: () => postSale(inv) });
+  for (const inv of regular.filter((i) => i.fate === "void")) {
+    evs.push({
+      date: inv.voidOn!,
+      order: 3,
+      run: () => {
+        sql(`perform public.void_sales_invoice(${id(inv.key)}, ${d(inv.voidOn!)}, false);`);
+        for (const [k, n] of movesOf(inv)) stock.set(k, stock.get(k)! + n);
+      },
+    });
+  }
+  if (P) {
+    // Dos compras al mes por proveedor: lo que se venderá hasta la siguiente compra, más un colchón y el mínimo
+    const buys = months.flatMap((mo, mi) => [2, 16].map((day) => ({ date: dayOf(mo, day), mi }))).filter((b) => b.date > cutoff && b.date <= today);
+    buys.forEach((b, bi) => {
+      const until = buys[bi + 1]?.date ?? addDays(today, 1);
+      const late = bi >= buys.length - 2;
+      evs.push({
+        date: b.date,
+        order: 0,
+        run: () => {
+          const need = new Map<string, number>();
+          for (const inv of regular) if (inv.fate !== "draft" && inv.issue >= b.date && inv.issue < until) for (const [k, n] of movesOf(inv)) need.set(k, (need.get(k) ?? 0) + n);
+          const bySupplier = new Map<string, PurchaseLineInput[]>();
+          for (const p of trackedP) {
+            const n = need.get(p.key) ?? 0;
+            const have = stock.get(p.key)!;
+            const lean = late && P.lowAtEnd.includes(p.key); // terminan el mes con poco inventario (alerta de reponer)
+            const target = lean ? n : Math.ceil(n * 1.25) + Math.ceil((avg.get(p.key) ?? 0) * 0.3) + (P.min[p.key] ?? 0);
+            if (target <= have) continue;
+            const pack = packOf(p);
+            const qty = Math.ceil((target - have) / pack) * pack;
+            const cost = roundTo((baseCost.get(p.key)! * (1 + 0.007 * b.mi) * between(98, 102)) / 100, 10);
+            const sup = P.supplierOf[p.key];
+            bySupplier.set(sup, [...(bySupplier.get(sup) ?? []), invLine(p.key, qty, cost)]);
+            stock.set(p.key, have + qty);
+          }
+          for (const [sup, lines] of bySupplier) savePurchase(c.terceros.find((t) => t.key === sup)!, b.date, lines);
+        },
+      });
+    });
+    // Conteo físico en el mes en curso: faltante de café y sobrante de papel
+    const countDate = maxD(addDays(today, -3), dayOf(months[6], 1));
+    evs.push({
+      date: countDate,
+      order: 1,
+      run: () => {
+        const items = ([["caf", -3], ["pap", 2]] as const).map(([k, dlt]) => ({ k, counted: Math.max(0, stock.get(k)! + dlt) }));
+        sql(`perform public.adjust_inventory(${id(C)}, ${d(countDate)}, 'Conteo físico: 3 bolsas de café vencidas y 2 resmas sin registrar', ${j(items.map((x) => ({ product_id: `@${C}.p.${x.k}`, counted: x.counted })))});`);
+        for (const x of items) stock.set(x.k, x.counted);
+      },
+    });
+  }
+  evs.sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? -1 : 1));
+  for (const e of evs) e.run();
+  if (P) {
+    for (const k of P.lowAtEnd) {
+      const min = Math.max(P.min[k] ?? 0, Math.ceil((stock.get(k)! + 1) / 5) * 5);
+      if (min !== (P.min[k] ?? 0)) sql(`update public.products set min_stock = ${min} where id = ${id(`${C}.p.${k}`)};`);
+    }
+    if (detail) console.log(`  ${c.name}: inventario final ${[...stock].map(([k, n]) => `${k} ${n}`).join(", ")}`);
   }
 
   // Cobros: agrupados por cliente y fecha (algunos clientes pagan varias facturas juntas)
@@ -844,67 +1060,49 @@ values (${id(C)}, 'mensual', true, ${id(tr(c.bank))}, ${q(`2010000${payerLast4}`
   sql(`perform public.register_cash_movement(${id(C)}, ${id(tr(c.cashBox))}, ${concept("GTO_DIV")}, ${d(today)}, ${snacks}, 'Cafetería y refrigerios de la reunión de hoy');`);
   flow(c.cashBox, today, -snacks);
 
-  // Compras a crédito, pago a proveedores y costo de ventas (empresa comercial)
-  const retentionByMonth = new Map<string, number>(); // retenciones practicadas en compras, por mes
-  const purchaseVatByMonth = new Map<string, number>();
-  if (c.purchases) {
-    note("Compras de mercancía, pagos a proveedores y costo de ventas");
-    const P = c.purchases;
-    const goodsBase = (mo: Month) =>
-      regular
-        .filter((i) => i.fate !== "void" && i.fate !== "draft" && i.issue >= mo.start && i.issue <= mo.end)
-        .reduce((s, i) => s + i.calc.lines.filter((l) => l.kind === "producto").reduce((t, l) => t + l.base, 0), 0);
-    // El saldo de proveedores de apertura se paga en el primer mes
-    const opening2205 = c.otherBalances.find((b) => b.code === "2205")?.amount ?? 0;
-    if (opening2205 > 0) {
-      sql(`perform public.register_cash_movement(${id(C)}, ${id(tr(c.bank))}, ${concept("PAG_PROV")}, ${d(dayOf(months[0], 8))}, ${opening2205}, 'Pago a proveedores · saldo a la fecha de corte');`);
-      flow(c.bank, dayOf(months[0], 8), -opening2205);
+  // Facturas de proveedores de servicios y gastos (Compras), que se pagan a su vencimiento
+  note("Facturas de proveedores de servicios y gastos");
+  months.forEach((mo, mi) => {
+    for (const bill of c.bills ?? []) {
+      if (bill.every && mi % bill.every !== 0) continue;
+      const date = dayOf(mo, bill.day);
+      if (date <= cutoff || date > today) continue;
+      const amount = roundTo(between(bill.amount[0], bill.amount[1]), 1000);
+      const supplier = c.terceros.find((t) => t.key === bill.supplier)!;
+      savePurchase(
+        supplier,
+        date,
+        [{ lineType: "gasto", productId: null, accountCode: bill.category, accountName: expenseName(bill.category), description: `${bill.desc} · ${monthName(mo)}`, withholding: bill.withholding, quantity: 1, unitPrice: amount, discountPct: 0, vat: bill.vat }],
+        { term: bill.term },
+      );
     }
-    let previous: { supplier: Tercero; net: number; ref: string } | null = null;
-    months.forEach((mo, i) => {
-      const supplier = c.terceros.find((t) => t.key === P.suppliers[i % P.suppliers.length])!;
-      // Pago de la compra del mes anterior
-      if (previous && dayOf(mo, 18) <= today) {
-        sql(`perform public.register_cash_movement(${id(C)}, ${id(tr(c.bank))}, ${concept("PAG_PROV")}, ${d(dayOf(mo, 18))}, ${previous.net}, ${q(`Pago a ${previous.supplier.name} · ${previous.ref}`)});`);
-        flow(c.bank, dayOf(mo, 18), -previous.net);
-      }
-      const date = dayOf(mo, 20);
-      // Costo de ventas: al cierre de cada mes completo y, en el mes en curso, hasta hoy
-      const costOfSales = () => {
-        const cost = roundTo(goodsBase(mo) * P.costRate, 1000);
-        if (cost <= 0) return;
-        const what = mo.current ? `Costo de ventas de ${monthName(mo)} (hasta el ${td})` : `Costo de ventas de ${monthName(mo)}`;
-        sql(`perform public.create_journal_entry(${id(C)}, ${d(mo.current ? today : mo.last)}, ${q(what)}, jsonb_build_array(
-  ${line(acc(C, "6135"), cost, 0)},
-  ${line(acc(C, "1435"), 0, cost)}), true);`);
-      };
-      if (date > today) {
-        previous = null;
-        costOfSales();
-        return;
-      }
-      const base = roundTo(goodsBase(mo) * P.rate, 10_000) || 8_000_000;
-      const vat = Math.round(base * 0.19);
-      const ret = Math.round(base * 0.025);
-      const net = base + vat - ret;
-      const ref = `FC ${between(10_000, 99_999)}`;
-      retentionByMonth.set(mo.start, ret);
-      purchaseVatByMonth.set(mo.start, vat);
-      // Un asiento con error que se reversa (muestra la anulación de asientos)
-      if (i === 3) {
-        sql(`perform pg_temp.put(${q(`${C}.je.error`)}, public.create_journal_entry(${id(C)}, ${d(date)}, ${q(`Compra de mercancía · ${supplier.name} (${ref})`)}, jsonb_build_array(
-  ${line(acc(C, "1435"), base * 10, 0)},
-  ${line(acc(C, "2205"), 0, base * 10)}), true));`);
-        sql(`perform public.reverse_journal_entry(${id(`${C}.je.error`)}, ${d(date)}, 'Valor digitado con un cero de más; se registra de nuevo');`);
-      }
-      sql(`perform public.create_journal_entry(${id(C)}, ${d(date)}, ${q(`Compra de mercancía · ${supplier.name} (${ref})`)}, jsonb_build_array(
-  ${line(acc(C, "1435"), base, 0)},
-  ${line(acc(C, "2408"), vat, 0)},
-  ${line(acc(C, "2365"), 0, ret)},
-  ${line(acc(C, "2205"), 0, net)}), true);`);
-      previous = { supplier, net, ref };
-      costOfSales();
-    });
+  });
+  if (c.key === "c1") {
+    // Un asiento con error que se reversa (muestra la anulación de asientos)
+    const date = dayOf(months[3], 20);
+    sql(`perform pg_temp.put(${q(`${C}.je.error`)}, public.create_journal_entry(${id(C)}, ${d(date)}, 'Causación de viáticos del asesor comercial', jsonb_build_array(
+  ${line(acc(C, "5195"), 4_800_000, 0)},
+  ${line(acc(C, "2380"), 0, 4_800_000)}), true));`);
+    sql(`perform public.reverse_journal_entry(${id(`${C}.je.error`)}, ${d(date)}, 'Valor digitado con un cero de más; se registra de nuevo');`);
+    sql(`perform public.create_journal_entry(${id(C)}, ${d(date)}, 'Causación de viáticos del asesor comercial', jsonb_build_array(
+  ${line(acc(C, "5195"), 480_000, 0)},
+  ${line(acc(C, "2380"), 0, 480_000)}), true);`);
+  }
+
+  // Pagos a proveedores: cada factura a su vencimiento; en el comercio queda una vencida sin pagar y otra con abono
+  if (pinvs.length) {
+    note("Pagos a proveedores (comprobantes de egreso)");
+    const byDue = [...pinvs].sort((a, b) => (a.due === b.due ? (a.key < b.key ? -1 : 1) : a.due < b.due ? -1 : 1));
+    const overdue = P ? [...byDue].reverse().find((i) => !i.opening && i.due < addDays(today, -3) && i.supplier.key === "toner") : undefined;
+    const partial = P ? [...byDue].reverse().find((i) => !i.opening && i !== overdue && i.due <= today && i.supplier.key === "papeles") : undefined;
+    for (const inv of byDue) {
+      if (inv === overdue || (!inv.opening && inv.due > today)) continue;
+      const date = inv.opening ? dayOf(months[0], 8) : maxD(inv.issue, addDays(inv.due, -between(0, 2)));
+      if (date > today) continue;
+      const amount = inv === partial ? roundTo(inv.net / 2, 1000) : inv.net;
+      sql(`perform public.register_supplier_payment(${id(C)}, ${id(`${C}.t.${inv.supplier.key}`)}, ${d(date)}, ${id(tr(c.bank))}, 'transferencia', ${q(`Pago factura ${inv.number}${inv === partial ? " (abono)" : ""}`)}, ${j([{ invoice_id: `@${inv.key}`, amount }])});`);
+      flow(c.bank, date, -amount);
+    }
   }
 
   // Nómina: seis meses contabilizados y pagados; el mes en curso en borrador
@@ -979,13 +1177,11 @@ values (${id(C)}, 'mensual', true, ${id(tr(c.bank))}, ${q(`2010000${payerLast4}`
   ${line(tacc(tr(c.bank)), 0, "sum(health_employee + health_employer + pension_employee + fsp + pension_employer + arl + ccf + icbf + sena)")}) from ${items_}), true);`);
     flow(c.bank, payDay, -pila);
     const purchaseRet = retentionByMonth.get(mo.start) ?? 0;
+    if (c.taxPending && i === months.length - 2) return; // queda por pagar: se registra en la demo desde Impuestos
     if (withheld + purchaseRet > 0) flow(c.bank, payDay, -(withheld + purchaseRet));
-    sql(`perform public.create_journal_entry(${id(C)}, ${d(payDay)}, ${q(`Pago de retención en la fuente de ${monthName(mo)} (formulario 350)`)}, (
-  select jsonb_build_array(${line(tacc(tr(c.bank)), 0, `w + ${purchaseRet}`)})
-    || case when w > 0 then jsonb_build_array(${line(acc(C, "236505"), "w", 0)}) else '[]'::jsonb end
-    || case when ${purchaseRet} > 0 then jsonb_build_array(${line(acc(C, "2365"), purchaseRet, 0)}) else '[]'::jsonb end
-  from (select coalesce(sum(withholding), 0) as w from ${items_}) x), true)
-where (select coalesce(sum(withholding), 0) from ${items_}) + ${purchaseRet} > 0;`);
+    sql(`if exists (select 1 from public.tax_summary(${id(C)}, 'retencion', ${d(mo.start)}, ${d(mo.last)}) where amount > 0) then
+  perform public.register_tax_payment(${id(C)}, 'retencion', ${d(mo.start)}, ${d(mo.last)}, ${d(payDay)}, ${id(tr(c.bank))}, 'Formulario 350');
+end if;`);
   });
 
   // IVA cuatrimestral: se paga el día 14 del mes siguiente al cierre de cada periodo completo
@@ -1001,14 +1197,11 @@ where (select coalesce(sum(withholding), 0) from ${items_}) + ${purchaseRet} > 0
     if (pStart <= cutoff || payDay > today) continue;
     const descontable = [...purchaseVatByMonth.entries()].filter(([m]) => m >= pStart && m <= pEnd).reduce((s, [, v]) => s + v, 0);
     const taxed = regular.filter((i) => i.fate !== "void" && i.fate !== "draft" && i.issue >= pStart && i.issue <= pEnd);
-    flow(c.bank, payDay, -(taxed.reduce((s, i) => s + i.calc.vat - i.calc.ret.vat, 0) - descontable));
+    flow(c.bank, payDay, -Math.max(0, taxed.reduce((s, i) => s + i.calc.vat - i.calc.ret.vat, 0) - descontable));
     const period = `${MONTHS[pm - 1]} a ${MONTHS[em - 1]} de ${ey}`;
-    // Las castigadas también: el IVA se causó al facturar y el castigo no lo cambia
-    const sales = `public.sales_invoices where company_id = ${id(C)} and status in ('posted', 'written_off') and not is_opening and issue_date between ${d(pStart)} and ${d(pEnd)}`;
-    sql(`perform public.create_journal_entry(${id(C)}, ${d(payDay)}, ${q(`Pago de IVA de ${period} (formulario 300)`)}, (
-  select jsonb_build_array(${line(acc(C, "2408"), `g - ${descontable}`, 0)}, ${line(tacc(tr(c.bank)), 0, `g - ${descontable} - r`)})
-    || case when r > 0 then jsonb_build_array(${line(acc(C, "135517"), 0, "r")}) else '[]'::jsonb end
-  from (select coalesce(sum(vat), 0) as g, coalesce(sum(ret_vat), 0) as r from ${sales}) x), true);`);
+    sql(`if (select coalesce(sum(amount), 0) from public.tax_summary(${id(C)}, 'iva', ${d(pStart)}, ${d(pEnd)})) > 0 then
+  perform public.register_tax_payment(${id(C)}, 'iva', ${d(pStart)}, ${d(pEnd)}, ${d(payDay)}, ${id(tr(c.bank))}, ${q(`Formulario 300 · ${period}`)});
+end if;`);
   }
 
   // Asientos en borrador (pendientes de revisar) en el mes en curso
@@ -1031,6 +1224,9 @@ where (select coalesce(sum(withholding), 0) from ${items_}) + ${purchaseRet} > 0
    where jl.company_id = ${id(C)} and jl.account_id = ${tacc(tr(c.bank))} and je.status = 'posted'
      and je.entry_date between ${d(mo.start)} and ${d(mo.last)}), ${d(mo.last)});`);
   }
+
+  note("Cierre de periodos: los dos últimos meses completos");
+  for (const mo of [months[4], months[5]]) sql(`perform public.close_period(${id(C)}, ${d(mo.last)}, ${q(`Cierre de ${monthName(mo)}: informes entregados`)});`);
 
   note("Usuarios: una invitación pendiente");
   sql(`perform public.invite_member(${id(C)}, ${q(c.invite.email)}, ${q(c.invite.role)});`);
@@ -1101,6 +1297,15 @@ update public.impairment_runs x set created_at = pg_temp.ts(x.run_date, 1080)
   from demo_co d where x.company_id = d.id;
 update public.payroll_runs x set created_at = pg_temp.ts(least(x.period_end - 2, ${d(today)}), 900)
   from demo_co d where x.company_id = d.id;
+update public.purchase_invoices x
+   set created_at = case when x.is_opening then d.t0 + interval '85 minutes' else pg_temp.ts(x.issue_date, 540 + 11 * (x.number % 20)) end,
+       posted_at = case when x.posted_at is not null then case when x.is_opening then d.t0 + interval '86 minutes' else pg_temp.ts(x.issue_date, 545 + 11 * (x.number % 20)) end end
+  from demo_co d where x.company_id = d.id;
+update public.supplier_payments x set created_at = pg_temp.ts(x.payment_date, 640 + 7 * (x.number % 20)) from demo_co d where x.company_id = d.id;
+update public.tax_payments x set created_at = pg_temp.ts(x.payment_date, 700) from demo_co d where x.company_id = d.id;
+update public.inventory_adjustments x set created_at = pg_temp.ts(x.adjustment_date, 990) from demo_co d where x.company_id = d.id;
+update public.inventory_movements x set created_at = case when x.kind = 'inicial' then d.t0 + interval '84 minutes' else pg_temp.ts(x.movement_date, 560) end from demo_co d where x.company_id = d.id;
+update public.period_closings x set created_at = pg_temp.ts(least(x.closed_through + 6, ${d(today)}), 1020) from demo_co d where x.company_id = d.id;
 update public.journal_entries x set created_at = greatest(pg_temp.ts(x.entry_date, 420 + 4 * o.n), d.t0 + (100 + o.n) * interval '1 minute')
   from demo_co d, (select id, row_number() over (partition by company_id, entry_date order by cmin::text::bigint, id) n from public.journal_entries where company_id in (select id from demo_co)) o
  where x.company_id = d.id and x.id = o.id;`);
@@ -1123,18 +1328,32 @@ sql(`select c.name as empresa,
 
 // ---------------------------------------------------------------------------------------------
 if (out.some((s) => s.includes("__SALDO_"))) throw new Error("Quedó un saldo inicial sin calcular");
-const dir = join(process.cwd(), "scripts", "demo", "salida");
-mkdirSync(dir, { recursive: true });
-const file = join(dir, "demo.sql");
-writeFileSync(file, out.join("\n") + "\n");
 const count = (p: Inv[], f: Inv["fate"]) => p.filter((i) => i.fate === f).length;
-console.log(`Listo: ${file}`);
-for (const [c, p] of [[c1, plan1], [c2, plan2]] as const) {
-  console.log(
+const summary = ([[c1, plan1], [c2, plan2]] as const).map(
+  ([c, p]) =>
     `  ${c.name}: ${p.length} facturas (${count(p, "paid")} pagadas, ${count(p, "open")} por cobrar, ${count(p, "partial")} con abono, ${count(p, "cash")} de contado, ${count(p, "void")} anulada, ${count(p, "draft")} en borrador)`,
-  );
+);
+return { sql: out.join("\n") + "\n", summary, cutoff, today };
 }
-console.log(`\nAhora cárgalo en Supabase (fecha de corte ${cutoff}, datos hasta ${today}):`);
-console.log(`  npx supabase@latest db query --remote -f scripts/demo/salida/demo.sql`);
-console.log(`o pega el archivo en el SQL Editor del panel de Supabase y ejecútalo.`);
-console.log(`Luego entra a la app con ${email} y su clave.`);
+
+// Uso desde la terminal: npm run demo -- correo@dominio.com [--hoy=AAAA-MM-DD] [--detalle]
+if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/demo/generar-demo.ts")) {
+  const args = process.argv.slice(2);
+  const email = args.find((a) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a));
+  const hoy = args.find((a) => /^--hoy=\d{4}-\d{2}-\d{2}$/.test(a))?.slice(6);
+  if (!email) {
+    console.error("Uso: npm run demo -- correo-del-usuario-demo@dominio.com");
+    process.exit(1);
+  }
+  const r = generateDemoSql(email, { hoy, detail: args.includes("--detalle") });
+  const dir = join(process.cwd(), "scripts", "demo", "salida");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "demo.sql");
+  writeFileSync(file, r.sql);
+  console.log(`Listo: ${file}`);
+  for (const line of r.summary) console.log(line);
+  console.log(`\nAhora cárgalo en Supabase (fecha de corte ${r.cutoff}, datos hasta ${r.today}):`);
+  console.log(`  npx supabase@latest db query --remote -f scripts/demo/salida/demo.sql`);
+  console.log(`o pega el archivo en el SQL Editor del panel de Supabase y ejecútalo.`);
+  console.log(`Luego entra a la app con ${email} y su clave.`);
+}
