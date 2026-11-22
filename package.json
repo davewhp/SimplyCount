@@ -7,20 +7,22 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/payroll/*.test.ts lib/ventas/*.test.ts lib/compras/*.test.ts lib/*.test.ts",
+    "test": "tsx --test lib/payroll/*.test.ts lib/ventas/*.test.ts lib/compras/*.test.ts lib/dian/*.test.ts lib/*.test.ts",
     "demo": "tsx scripts/demo/generar-demo.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "next": "16.4.6",
-    "nodemailer": "^7.0.13",
+    "node-forge": "^1.4.3",
+    "nodemailer": "^10.6.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/node-forge": "^1.3.14",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",

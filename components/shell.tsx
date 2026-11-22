@@ -40,6 +40,7 @@ function companyItems(companyId: string): NavItem[] {
     { label: "Saldos iniciales", path: `${base}/saldos-iniciales`, icon: "flag" },
     { group: "Empresa" },
     { label: "Usuarios de la empresa", path: `${base}/miembros`, icon: "people" },
+    { label: "Facturación electrónica", path: `${base}/facturacion-electronica`, icon: "receipt" },
     { label: "Configuración inicial", path: `${base}/setup`, icon: "sliders" },
   ];
 }
@@ -123,6 +124,7 @@ const SECTION_ICONS: [string, IconName][] = [
   ["/conciliacion", "swap"],
   ["/saldos-iniciales", "flag"],
   ["/miembros", "people"],
+  ["/facturacion-electronica", "receipt"],
   ["/setup", "sliders"],
 ];
 
