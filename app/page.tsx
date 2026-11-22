@@ -56,7 +56,7 @@ export default function Home() {
             <a href="#nosotros">Quiénes somos</a>
             <a href="#contacto">Contacto</a>
           </div>
-          <Link href="/dashboard" className="lp-btn">
+          <Link href="/dashboard" prefetch={false} className="lp-btn">
             Entrar
           </Link>
           <a href="#contacto" className="lp-btn lp-btn-primary lp-nav-cta">
@@ -79,7 +79,7 @@ export default function Home() {
                 Pide tu demo
                 <Icon name="arrow-right" size={18} />
               </a>
-              <Link href="/dashboard" className="lp-btn">
+              <Link href="/dashboard" prefetch={false} className="lp-btn">
                 Entrar a mi cuenta
               </Link>
             </div>
@@ -282,7 +282,7 @@ export default function Home() {
         <span>© V&amp;B Labs · SimplyCount, hecho en Colombia</span>
         <span className="lp-foot-links">
           <a href="#contacto">Contacto</a>
-          <Link href="/dashboard">Entrar</Link>
+          <Link href="/dashboard" prefetch={false}>Entrar</Link>
         </span>
       </footer>
     </div>

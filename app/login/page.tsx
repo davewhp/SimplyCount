@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import LogoMark from "@/components/logo";
 
@@ -11,6 +10,11 @@ const MIN_PASSWORD_LENGTH = 12;
 // El enlace del correo de confirmación vuelve aquí, a la misma dirección donde se creó la cuenta
 const confirmUrl = () => `${window.location.origin}/login?confirmado=1`;
 const noSubscribe = () => () => {};
+
+// Entrada completa (no router.push): el router de Next guarda por unos minutos la redirección a /login que
+// recibió cuando todavía no había sesión, y con router.push la persona volvía al ingreso aunque entrara bien
+// eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a propósito: carga completa al iniciar sesión
+const goToDashboard = () => window.location.assign("/dashboard");
 
 // Al volver del correo la dirección trae ?confirmado=1 o, si el enlace venció o ya se usó, #error_code=…
 function emailReturn(search: string): { ok?: string; error?: string } {
@@ -41,7 +45,6 @@ function emailErrorText(code: string | undefined, detail: string) {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -104,8 +107,7 @@ export default function LoginPage() {
       return;
     }
 
-    setLoading(false);
-    router.push("/dashboard");
+    goToDashboard();
   }
 
   async function handleSignUp(e: React.FormEvent<HTMLFormElement>) {
@@ -164,12 +166,12 @@ export default function LoginPage() {
       factorId: totpFactorId,
       code: totpCode,
     });
-    setLoading(false);
     if (verifyError) {
+      setLoading(false);
       setError("Código incorrecto o vencido. Revisa tu app de autenticación e intenta de nuevo.");
       return;
     }
-    router.push("/dashboard");
+    goToDashboard();
   }
 
   async function handleCancelVerification() {
