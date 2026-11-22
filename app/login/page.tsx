@@ -1,12 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import LogoMark from "@/components/logo";
 
 const MIN_PASSWORD_LENGTH = 12;
+
+// El enlace del correo de confirmación vuelve aquí, a la misma dirección donde se creó la cuenta
+const confirmUrl = () => `${window.location.origin}/login?confirmado=1`;
+const noSubscribe = () => () => {};
+
+// Al volver del correo la dirección trae ?confirmado=1 o, si el enlace venció o ya se usó, #error_code=…
+function emailReturn(search: string): { ok?: string; error?: string } {
+  const [query = "", hash = ""] = search.split("#");
+  const q = new URLSearchParams(query);
+  const h = new URLSearchParams(hash);
+  if (q.has("error_code") || h.has("error_code") || q.has("error") || h.has("error")) {
+    return { error: "Ese enlace ya se usó o venció. Intenta iniciar sesión; si te dice que falta confirmar el correo, podrás pedir uno nuevo." };
+  }
+  if (q.get("confirmado") === "1") return { ok: "¡Listo! Tu correo quedó confirmado. Ya puedes iniciar sesión." };
+  return {};
+}
+
+// Errores al crear la cuenta o reenviar el correo, en palabras claras
+function emailErrorText(code: string | undefined, detail: string) {
+  switch (code) {
+    case "over_email_send_rate_limit":
+      return "Se enviaron muchos correos en poco tiempo. Espera unos minutos e intenta de nuevo.";
+    case "email_address_not_authorized":
+      return "Todavía no podemos enviar correos a esa dirección. Escríbenos desde el formulario de contacto de la página de inicio.";
+    case "weak_password":
+      return "Esa contraseña es fácil de adivinar. Usa una más larga, con letras y números.";
+    case "email_address_invalid":
+      return "Revisa el correo: parece que está mal escrito.";
+    default:
+      return `No pudimos completar el registro. Intenta de nuevo en unos minutos. (Detalle: ${detail})`;
+  }
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,18 +51,40 @@ export default function LoginPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Aviso que trae la dirección al volver del correo; se oculta en cuanto la persona hace algo
+  const fromUrl = useSyncExternalStore(noSubscribe, () => window.location.search + window.location.hash, () => "");
+  const [urlSeen, setUrlSeen] = useState(false);
+  const back = urlSeen ? {} : emailReturn(fromUrl);
+  // Correo de una cuenta sin confirmar, para ofrecer el reenvío
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
+  useEffect(() => {
+    // Supabase agrega ?code=…; aquí se entra con la contraseña, así que se quita de la dirección
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("code")) {
+      url.searchParams.delete("code");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  }, []);
 
   async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    setUrlSeen(true);
+    setPendingEmail(null);
     setLoading(true);
 
     const supabase = createSupabaseBrowserClient();
     const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
     if (signInError) {
       setLoading(false);
+      // Solo aparece con la contraseña correcta, así que no revela si el correo existe
+      if (signInError.code === "email_not_confirmed") {
+        setPendingEmail(email.trim());
+        setError("Falta confirmar tu correo. Abre el enlace que te enviamos (revisa también la carpeta de spam).");
+        return;
+      }
       // Mensaje genérico a propósito: no revelamos si el correo existe.
       setError("Correo o contraseña incorrectos.");
       return;
@@ -58,6 +112,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    setUrlSeen(true);
 
     if (password.length < MIN_PASSWORD_LENGTH) {
       setError(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`);
@@ -66,14 +121,36 @@ export default function LoginPage() {
 
     setLoading(true);
     const supabase = createSupabaseBrowserClient();
-    const { error: signUpError } = await supabase.auth.signUp({ email, password });
+    const { error: signUpError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: confirmUrl() },
+    });
     setLoading(false);
     if (signUpError) {
-      setError(signUpError.message);
+      setError(emailErrorText(signUpError.code, signUpError.message));
       return;
     }
-    setMessage("Revisa tu correo y confirma tu cuenta antes de iniciar sesión.");
+    setMessage(`Te enviamos un correo a ${email.trim()}. Abre el enlace para confirmar tu cuenta y luego inicia sesión aquí.`);
     setMode("signin");
+  }
+
+  async function handleResend() {
+    if (!pendingEmail) return;
+    setLoading(true);
+    const { error: resendError } = await createSupabaseBrowserClient().auth.resend({
+      type: "signup",
+      email: pendingEmail,
+      options: { emailRedirectTo: confirmUrl() },
+    });
+    setLoading(false);
+    if (resendError) {
+      setError(emailErrorText(resendError.code, resendError.message));
+      return;
+    }
+    setError(null);
+    setMessage(`Te enviamos un enlace nuevo a ${pendingEmail}.`);
+    setPendingEmail(null);
   }
 
   async function handleVerifyTotp(e: React.FormEvent<HTMLFormElement>) {
@@ -118,6 +195,8 @@ export default function LoginPage() {
     setMode(next);
     setError(null);
     setMessage(null);
+    setUrlSeen(true);
+    setPendingEmail(null);
   }
 
   return (
@@ -245,8 +324,13 @@ export default function LoginPage() {
           )}
         </div>
 
-        {message && <p className="sc-login-msg sc-login-msg-ok sc-enter">{message}</p>}
-        {error && <p className="sc-login-msg sc-login-msg-error sc-enter">{error}</p>}
+        {(message ?? back.ok) && <p className="sc-login-msg sc-login-msg-ok sc-enter">{message ?? back.ok}</p>}
+        {(error ?? back.error) && <p className="sc-login-msg sc-login-msg-error sc-enter">{error ?? back.error}</p>}
+        {pendingEmail && view === "signin" && (
+          <button type="button" onClick={handleResend} disabled={loading} className="sc-login-link sc-login-link-center">
+            Reenviar el correo de confirmación
+          </button>
+        )}
       </section>
 
       <footer className="sc-login-foot">SimplyCount · Contabilidad multiempresa</footer>
