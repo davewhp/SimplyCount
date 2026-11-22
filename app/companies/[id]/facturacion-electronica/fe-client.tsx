@@ -191,7 +191,7 @@ function ProfileStep({ ov, companyId, canEdit, onSaved }: { ov: Overview; compan
         <InfoTip>Así aparecerá tu empresa en cada factura electrónica y en la nómina electrónica. Cópialos tal cual están en el RUT.</InfoTip>
       </h2>
       <fieldset disabled={!canEdit || busy} className="mt-3 flex flex-col gap-4">
-        <dl className="sc-kv">
+        <dl className="sc-dl">
           <div>
             <dt>NIT</dt>
             <dd>{c.nit}</dd>
@@ -348,7 +348,7 @@ function CertificateStep({ ov, companyId, canEdit, onSaved }: { ov: Overview; co
               <StatusTag status="open">{days! < 0 ? `Venció el ${shortDate(cert.valid_to.slice(0, 10))}` : `Vence en ${days} días`}</StatusTag>
               {!cert.nit_matches && <StatusTag status="partial">El NIT no aparece en el certificado</StatusTag>}
             </div>
-            <dl className="sc-kv mt-4">
+            <dl className="sc-dl mt-4">
               <div>
                 <dt>Titular</dt>
                 <dd>{/CN=([^,]+)/.exec(cert.subject)?.[1] ?? cert.subject}</dd>
@@ -611,7 +611,7 @@ function NumberingStep({ ov, companyId, canEdit, today, onSaved }: { ov: Overvie
       </h2>
       {cur && !editing && (
         <>
-          <dl className="sc-kv mt-3">
+          <dl className="sc-dl mt-3">
             <div>
               <dt>Prefijo</dt>
               <dd>{cur.prefix || "Sin prefijo"}</dd>
