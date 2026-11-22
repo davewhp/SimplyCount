@@ -1,7 +1,8 @@
 "use client";
 
 // Registrar un cobro: dinero recibido + retenciones + saldo a favor usado = lo aplicado a
-// facturas + lo que queda como nuevo saldo a favor del cliente.
+// facturas + lo que queda como nuevo saldo a favor del cliente. Lo que se aplica a una factura
+// castigada es una recuperación: va al ingreso 425005 y la factura sigue castigada.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,6 +15,7 @@ import { EntryTable, docText } from "@/components/ventas-ui";
 import type { Tercero } from "../../terceros/terceros-client";
 
 type OpenInvoice = { id: string; number: string; tercero_id: string; issue_date: string; due_date: string; net_total: number; paid: number; balance: number };
+type Castigada = OpenInvoice & { writeoff_date: string; written_off: number; recovered: number };
 type Treasury = { id: string; name: string };
 
 const toNumber = (s: string) => {
@@ -27,6 +29,7 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
   const today = todayBogota();
   const [customers, setCustomers] = useState<Tercero[]>([]);
   const [invoices, setInvoices] = useState<OpenInvoice[]>([]);
+  const [castigadas, setCastigadas] = useState<Castigada[]>([]);
   const [advances, setAdvances] = useState<Record<string, number>>({});
   const [treasury, setTreasury] = useState<Treasury[]>([]);
   const [canWrite, setCanWrite] = useState(false);
@@ -52,25 +55,40 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [cus, inv, rec, tr, mem] = await Promise.all([
+      const [cus, inv, rec, tr, mem, wo] = await Promise.all([
         supabase.from("terceros").select("*").eq("company_id", companyId).eq("is_customer", true).order("name"),
-        supabase.from("sales_invoices").select("id, number, tercero_id, issue_date, due_date, net_total, paid").eq("company_id", companyId).eq("status", "posted"),
+        supabase
+          .from("sales_invoices")
+          .select("id, number, tercero_id, issue_date, due_date, net_total, paid, status")
+          .eq("company_id", companyId)
+          .in("status", ["posted", "written_off"]),
         supabase.from("receipts").select("tercero_id, advance_created, advance_used").eq("company_id", companyId).eq("status", "posted"),
         supabase.from("treasury_accounts").select("id, name").eq("company_id", companyId).eq("is_active", true).order("name"),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
+        supabase.from("receivable_writeoffs").select("invoice_id, writeoff_date, amount, paid_before").eq("company_id", companyId).eq("status", "posted"),
       ]);
       if (!active) return;
       setCustomers((cus.data as Tercero[]) ?? []);
-      const open = ((inv.data as Record<string, unknown>[]) ?? [])
+      const all = ((inv.data as Record<string, unknown>[]) ?? [])
         .map((i) => ({
           ...(i as unknown as OpenInvoice),
+          status: String(i.status),
           net_total: Number(i.net_total),
           paid: Number(i.paid),
           balance: Number(i.net_total) - Number(i.paid),
         }))
         .filter((i) => i.balance > 0)
         .sort((a, b) => a.due_date.localeCompare(b.due_date));
+      const open = all.filter((i) => i.status === "posted");
       setInvoices(open);
+      const woBy = new Map(((wo.data as Record<string, unknown>[]) ?? []).map((w) => [String(w.invoice_id), w]));
+      const cast: Castigada[] = all
+        .filter((i) => i.status === "written_off" && woBy.has(i.id))
+        .map((i) => {
+          const w = woBy.get(i.id)!;
+          return { ...i, writeoff_date: String(w.writeoff_date), written_off: Number(w.amount), recovered: i.paid - Number(w.paid_before) };
+        });
+      setCastigadas(cast);
       const adv: Record<string, number> = {};
       for (const r of rec.data ?? []) adv[r.tercero_id] = (adv[r.tercero_id] ?? 0) + Number(r.advance_created) - Number(r.advance_used);
       setAdvances(adv);
@@ -80,7 +98,7 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
       const role = mem.data?.role as string | undefined;
       setCanWrite(role === "owner" || role === "accountant");
       if (initialInvoice) {
-        const target = open.find((i) => i.id === initialInvoice);
+        const target = all.find((i) => i.id === initialInvoice);
         if (target) {
           setTerceroId(target.tercero_id);
           setApps({ [target.id]: plain(target.balance) });
@@ -96,12 +114,16 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
 
   const customer = customers.find((c) => c.id === terceroId) ?? null;
   const pending = invoices.filter((i) => i.tercero_id === terceroId);
+  const recoverable = castigadas.filter((i) => i.tercero_id === terceroId);
+  const targets: OpenInvoice[] = [...pending, ...recoverable];
   const available = Math.max(0, Math.round((advances[terceroId] ?? 0) * 100) / 100);
   const cash = toNumber(amount);
   const rets = { income: toNumber(retIncome), vat: toNumber(retVat), ica: toNumber(retIca) };
   const advUsed = Math.min(available, toNumber(advanceUsed));
   const sources = cash + rets.income + rets.vat + rets.ica + advUsed;
-  const applied = pending.reduce((s, i) => s + Math.min(i.balance, toNumber(apps[i.id] ?? "")), 0);
+  const appliedOf = (list: OpenInvoice[]) => list.reduce((s, i) => s + Math.min(i.balance, toNumber(apps[i.id] ?? "")), 0);
+  const recovered = appliedOf(recoverable);
+  const applied = appliedOf(pending) + recovered;
   const diff = Math.round((sources - applied) * 100) / 100;
   const account = treasury.find((t) => t.id === treasuryId);
 
@@ -111,7 +133,8 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
     { code: "135517", name: "IVA que te retuvieron", debit: rets.vat, credit: 0 },
     { code: "135518", name: "ICA que te retuvieron", debit: rets.ica, credit: 0 },
     { code: "280505", name: "Saldo a favor del cliente que se usa", debit: advUsed, credit: 0 },
-    { code: "130505", name: `Clientes nacionales${customer ? ` · ${customer.name}` : ""}`, debit: 0, credit: applied },
+    { code: "130505", name: `Clientes nacionales${customer ? ` · ${customer.name}` : ""}`, debit: 0, credit: applied - recovered },
+    { code: "425005", name: "Recuperaciones · Deudas malas (ingreso)", debit: 0, credit: recovered },
     { code: "280505", name: "Nuevo saldo a favor del cliente", debit: 0, credit: diff > 0 ? diff : 0 },
   ].filter((r) => r.debit > 0 || r.credit > 0);
 
@@ -121,9 +144,14 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
     setAdvanceUsed("");
   }
 
+  // Reparte lo recibido entre las facturas abiertas, de la más antigua a la más nueva
+  // (lo que ya se aplicó a castigadas se respeta)
   function distribute() {
-    const alloc = allocateOldestFirst(pending, sources);
-    setApps(Object.fromEntries(Object.entries(alloc).map(([k, v]) => [k, plain(v)])));
+    const alloc = allocateOldestFirst(pending, Math.max(0, sources - recovered));
+    setApps((a) => ({
+      ...Object.fromEntries(recoverable.map((i) => [i.id, a[i.id] ?? ""])),
+      ...Object.fromEntries(Object.entries(alloc).map(([k, v]) => [k, plain(v)])),
+    }));
   }
 
   function toggle(inv: OpenInvoice, on: boolean) {
@@ -131,7 +159,7 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
       setApps((a) => ({ ...a, [inv.id]: "" }));
       return;
     }
-    const others = pending.filter((i) => i.id !== inv.id).reduce((s, i) => s + toNumber(apps[i.id] ?? ""), 0);
+    const others = targets.filter((i) => i.id !== inv.id).reduce((s, i) => s + toNumber(apps[i.id] ?? ""), 0);
     const left = Math.max(0, sources - others);
     setApps((a) => ({ ...a, [inv.id]: plain(left > 0 ? Math.min(inv.balance, left) : inv.balance) }));
   }
@@ -142,7 +170,7 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
     if (cash > 0 && !treasuryId) return setError("Elige la cuenta donde entró el dinero");
     if (diff < 0) return setError("Aplicaste más de lo que recibiste");
     if (sources <= 0) return setError("Escribe el valor recibido");
-    if (pending.some((i) => toNumber(apps[i.id] ?? "") > i.balance)) return setError("A una factura le aplicas más de su saldo");
+    if (targets.some((i) => toNumber(apps[i.id] ?? "") > i.balance)) return setError("A una factura le aplicas más de su saldo");
     setSaving(true);
     const supabase = createSupabaseBrowserClient();
     const { error: e } = await supabase.rpc("register_receipt", {
@@ -157,7 +185,7 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
       p_ret_vat: rets.vat,
       p_ret_ica: rets.ica,
       p_advance_used: advUsed,
-      p_applications: pending
+      p_applications: targets
         .map((i) => ({ invoice_id: i.id, amount: Math.min(i.balance, toNumber(apps[i.id] ?? "")) }))
         .filter((a) => a.amount > 0),
     });
@@ -178,7 +206,11 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
     <main className="sc-page sc-page-wide">
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl">Registrar cobro</h1>
-        <p className="text-sm text-gray-600">Elige el cliente, marca las facturas que te pagó y la cuenta donde entró el dinero.</p>
+        <p className="text-sm text-gray-600">
+          {recoverable.length > 0
+            ? `Este cliente tiene ${recoverable.length === 1 ? "una factura castigada" : `${recoverable.length} facturas castigadas`}: lo que te pague por ${recoverable.length === 1 ? "ella" : "ellas"} entra como recuperación.`
+            : "Elige el cliente, marca las facturas que te pagó y la cuenta donde entró el dinero."}
+        </p>
       </header>
 
       <section className="sc-card">
@@ -199,6 +231,7 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
                 Te debe {money(pending.reduce((s, i) => s + i.balance, 0))} en {pending.length} factura(s)
                 {pending.filter((i) => i.due_date < today).length ? ` · ${pending.filter((i) => i.due_date < today).length} vencida(s)` : ""}
                 {available > 0 ? ` · tiene ${money(available)} de saldo a favor` : ""}
+                {recoverable.length > 0 ? ` · ${recoverable.length} factura(s) castigada(s) por recuperar` : ""}
               </small>
             )}
           </label>
@@ -262,7 +295,10 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
           <p className="text-sm text-gray-600">Elige un cliente para ver sus facturas.</p>
         ) : pending.length === 0 ? (
           <p className="text-sm text-gray-600">
-            Este cliente no tiene facturas pendientes. Si te pagó por adelantado, el valor queda como saldo a favor.
+            Este cliente no tiene facturas pendientes.{" "}
+            {recoverable.length > 0
+              ? "Si el pago es por una factura castigada, aplícalo abajo."
+              : "Si te pagó por adelantado, el valor queda como saldo a favor."}
           </p>
         ) : (
           <div className="sc-table-box">
@@ -326,16 +362,81 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
                   <td />
                   <td colSpan={4}>
                     Aplicado {money(applied)} de {money(sources)}
+                    {recovered > 0 ? ` (${money(recovered)} a castigadas)` : ""}
                     {diff > 0 ? ` · quedan ${money(diff)} como saldo a favor` : diff < 0 ? ` · aplicaste ${money(-diff)} de más` : " · sin diferencia"}
                   </td>
                   <td className="text-right">{money(pending.reduce((s, i) => s + i.balance, 0))}</td>
-                  <td className="text-right">{money(applied)}</td>
+                  <td className="text-right">{money(applied - recovered)}</td>
                 </tr>
               </tbody>
             </table>
           </div>
         )}
       </section>
+
+      {recoverable.length > 0 && (
+        <section className="sc-card">
+          <h2 className="sc-h2">Facturas castigadas por recuperar</h2>
+          <p className="sc-note mb-2 mt-1">Aparecen aparte de las facturas abiertas. Lo que apliques aquí entra como ingreso y no vuelve a la cartera.</p>
+          <div className="sc-table-box">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th />
+                  <th className="text-left">Factura</th>
+                  <th className="text-left">Castigada</th>
+                  <th className="text-right">Castigado</th>
+                  <th className="text-right">Recuperado</th>
+                  <th className="text-right">Por recuperar</th>
+                  <th className="text-right">Valor a aplicar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recoverable.map((i) => {
+                  const val = apps[i.id] ?? "";
+                  return (
+                    <tr key={i.id}>
+                      <td>
+                        <input type="checkbox" aria-label={`Aplicar a ${i.number}`} checked={toNumber(val) > 0} onChange={(e) => toggle(i, e.target.checked)} />
+                      </td>
+                      <td>
+                        <Link href={`/companies/${companyId}/ventas/facturas/${i.id}`} className="sc-cell-link">
+                          {i.number}
+                        </Link>
+                      </td>
+                      <td>
+                        <span className="sc-tag" data-status="written">
+                          Castigada
+                        </span>{" "}
+                        <span className="text-xs text-gray-600">{shortDate(i.writeoff_date)}</span>
+                      </td>
+                      <td className="text-right">{money(i.written_off)}</td>
+                      <td className={`text-right${i.recovered ? "" : " text-gray-600"}`}>{i.recovered ? money(i.recovered) : "—"}</td>
+                      <td className="text-right">{money(i.balance)}</td>
+                      <td className="text-right">
+                        <input
+                          className="sc-input w-36 text-right"
+                          inputMode="numeric"
+                          aria-label={`Valor a aplicar a ${i.number}`}
+                          value={val}
+                          onChange={(e) => setApps((a) => ({ ...a, [i.id]: e.target.value }))}
+                          placeholder="0"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="is-total">
+                  <td />
+                  <td colSpan={4}>Recuperación de {money(recovered)}</td>
+                  <td className="text-right">{money(recoverable.reduce((s, i) => s + i.balance, 0))}</td>
+                  <td className="text-right">{money(recovered)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <div className="sc-doc-cols">
         <section className="sc-card">
@@ -384,12 +485,12 @@ export default function CobroForm({ companyId, initialCustomer, initialInvoice }
           <strong>{money(cash)}</strong>
         </div>
         <div className="sc-paybar-extra">
-          <small>Aplicado a facturas</small>
+          <small>{recovered > 0 ? "Aplicado (con recuperación)" : "Aplicado a facturas"}</small>
           <strong>{money(applied)}</strong>
         </div>
         <div>
           <small>Saldo del cliente después</small>
-          <strong>{money(pending.reduce((s, i) => s + i.balance, 0) - applied)}</strong>
+          <strong>{money(pending.reduce((s, i) => s + i.balance, 0) - (applied - recovered))}</strong>
         </div>
         <span className="sc-paybar-actions">
           <button type="button" className="sc-btn-primary" disabled={saving || !loaded} onClick={handleSave}>

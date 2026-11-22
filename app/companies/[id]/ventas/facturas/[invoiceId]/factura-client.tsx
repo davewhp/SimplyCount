@@ -7,12 +7,27 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { daysBetween, invoiceState, receiptLabel, shortDate, type EntryRow, type VatCode } from "@/lib/ventas/calc";
-import { SummaryStrip } from "@/components/panel";
-import { EntryTable, InvoiceTag, METHOD_LABEL, StatusTag } from "@/components/ventas-ui";
+import { SummaryStrip, type StatItem } from "@/components/panel";
+import { EntryTable, InvoiceTag, METHOD_LABEL, StatusTag, TotalsBox } from "@/components/ventas-ui";
 import InvoiceDocument, { type InvoiceDoc } from "./invoice-document";
 import { emailInvoice } from "../../actions";
+import CastigoDialog from "../../castigo-dialog";
 
-type Application = { amount: number; receipts: { id: string; number: number; receipt_date: string; method: string; status: string } | null };
+type Application = { amount: number; is_recovery: boolean; receipts: { id: string; number: number; receipt_date: string; method: string; status: string } | null };
+type Writeoff = {
+  id: string;
+  writeoff_date: string;
+  amount: number;
+  impairment_used: number;
+  expense: number;
+  paid_before: number;
+  reason: string;
+  support: string | null;
+  status: "posted" | "reversed";
+  journal_entry_id: string | null;
+  reversed_at: string | null;
+  created_at: string;
+};
 type Treasury = { id: string; name: string };
 
 export default function FacturaClient({ companyId, invoiceId, notice }: { companyId: string; invoiceId: string; notice: string | null }) {
@@ -21,6 +36,9 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
   const [doc, setDoc] = useState<InvoiceDoc | null>(null);
   const [apps, setApps] = useState<Application[]>([]);
   const [entry, setEntry] = useState<EntryRow[]>([]);
+  const [writeoffs, setWriteoffs] = useState<Writeoff[]>([]);
+  const [castigoEntry, setCastigoEntry] = useState<EntryRow[]>([]);
+  const [castigoOpen, setCastigoOpen] = useState(false);
   const [treasury, setTreasury] = useState<Treasury[]>([]);
   const [treasuryId, setTreasuryId] = useState("");
   const [canWrite, setCanWrite] = useState(false);
@@ -31,13 +49,14 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
   async function fetchAll() {
     const supabase = createSupabaseBrowserClient();
     const { data: userData } = await supabase.auth.getUser();
-    const [inv, lines, app, comp, tr, mem] = await Promise.all([
+    const [inv, lines, app, comp, tr, mem, wo] = await Promise.all([
       supabase.from("sales_invoices").select("*, terceros(*)").eq("id", invoiceId).maybeSingle(),
       supabase.from("sales_invoice_lines").select("*").eq("invoice_id", invoiceId).order("position"),
-      supabase.from("receipt_applications").select("amount, receipts(id, number, receipt_date, method, status)").eq("invoice_id", invoiceId),
+      supabase.from("receipt_applications").select("amount, is_recovery, receipts(id, number, receipt_date, method, status)").eq("invoice_id", invoiceId),
       supabase.from("companies").select("name, nit").eq("id", companyId).single(),
       supabase.from("treasury_accounts").select("id, name").eq("company_id", companyId).eq("is_active", true).order("name"),
       supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
+      supabase.from("receivable_writeoffs").select("*").eq("invoice_id", invoiceId).order("created_at"),
     ]);
     let jl: { debit: number; credit: number; accounts: { code: string; name: string } | null }[] = [];
     const entryId = (inv.data as { journal_entry_id?: string } | null)?.journal_entry_id;
@@ -45,7 +64,13 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
       const res = await supabase.from("journal_lines").select("debit, credit, accounts(code, name)").eq("entry_id", entryId);
       jl = (res.data as unknown as typeof jl) ?? [];
     }
-    return { inv, lines, app, comp, tr, jl, role: (mem.data?.role as string | undefined) ?? null };
+    let wjl: typeof jl = [];
+    const activeEntry = ((wo.data as Writeoff[] | null) ?? []).find((w) => w.status === "posted")?.journal_entry_id;
+    if (activeEntry) {
+      const res = await supabase.from("journal_lines").select("debit, credit, accounts(code, name)").eq("entry_id", activeEntry);
+      wjl = (res.data as unknown as typeof jl) ?? [];
+    }
+    return { inv, lines, app, comp, tr, jl, wo, wjl, role: (mem.data?.role as string | undefined) ?? null };
   }
 
   function apply(res: Awaited<ReturnType<typeof fetchAll>>) {
@@ -75,6 +100,7 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
       ret_ica: Number(i.ret_ica),
       net_total: Number(i.net_total),
       paid: Number(i.paid),
+      impairment: Number(i.impairment ?? 0),
       created_at: String(i.created_at),
       posted_at: (i.posted_at as string | null) ?? null,
       voided_at: (i.voided_at as string | null) ?? null,
@@ -99,6 +125,20 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
           const rank = (r: EntryRow) => (r.debit > 0 ? 0 : r.code.startsWith("4") ? 1 : 2);
           return rank(a) - rank(b) || a.code.localeCompare(b.code);
         }),
+    );
+    setWriteoffs(
+      ((res.wo.data as Record<string, unknown>[]) ?? []).map((w) => ({
+        ...(w as unknown as Writeoff),
+        amount: Number(w.amount),
+        impairment_used: Number(w.impairment_used),
+        expense: Number(w.expense),
+        paid_before: Number(w.paid_before),
+      })),
+    );
+    setCastigoEntry(
+      res.wjl
+        .map((l) => ({ code: l.accounts?.code ?? "", name: l.accounts?.name ?? "", debit: Number(l.debit), credit: Number(l.credit) }))
+        .sort((a, b) => (b.debit > 0 ? 1 : 0) - (a.debit > 0 ? 1 : 0) || a.code.localeCompare(b.code)),
     );
     const tr = (res.tr.data as Treasury[]) ?? [];
     setTreasury(tr);
@@ -141,6 +181,13 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
     if (msg) setError(msg);
   }
 
+  async function handleReverse(w: Writeoff) {
+    if (!doc) return;
+    if (!window.confirm(`¿Revertir el castigo de ${doc.number}? Se crea el asiento inverso y la factura vuelve a la cartera.`)) return;
+    const msg = await rpc("reverse_write_off", { p_writeoff_id: w.id, p_date: today }, "Castigo revertido: la factura volvió a la cartera.");
+    if (msg) setError(msg);
+  }
+
   async function handleEmail() {
     if (!doc) return;
     setBusy(true);
@@ -165,6 +212,51 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
   const rets = doc.ret_goods + doc.ret_services + doc.ret_fees + doc.ret_vat + doc.ret_ica;
   const dueIn = daysBetween(today, doc.due_date);
   const cobrar = `/companies/${companyId}/ventas/cobros/nuevo?cliente=${doc.customer?.id ?? ""}&factura=${doc.id}`;
+  const active = writeoffs.find((w) => w.status === "posted") ?? null;
+  const castigada = doc.status === "written_off" && active !== null;
+  const recovered = active ? Math.max(doc.paid - active.paid_before, 0) : 0;
+  const canWriteOff = doc.status === "posted" && balance > 0 && dueIn < 0;
+  const strip: StatItem[] =
+    castigada && active
+      ? [
+          { label: "Total de la factura", value: money(doc.total), icon: "file", tone: "indigo", hint: "Con IVA" },
+          { label: "Cobrado antes del castigo", value: money(active.paid_before), icon: "check-circle", tone: "mint" },
+          { label: "Castigado", value: money(active.amount), icon: "flag", tone: "lav", hint: `El ${shortDate(active.writeoff_date)}` },
+          {
+            label: "Recuperado",
+            value: money(recovered),
+            icon: "coins",
+            tone: "mint",
+            hint: balance > 0 ? `Por recuperar ${money(balance)}` : "Recuperado completo",
+          },
+        ]
+      : [
+          { label: "Total de la factura", value: money(doc.total), icon: "file", tone: "indigo", hint: "Con IVA" },
+          { label: "Retenciones", value: money(rets), icon: "down", tone: "lav", hint: rets ? "Las paga el cliente a la DIAN" : "Sin retenciones" },
+          { label: "Cobrado", value: money(doc.paid), icon: "check-circle", tone: "mint", hint: apps.length ? `${apps.length} cobro(s)` : "Sin cobros todavía" },
+          {
+            label: "Por cobrar",
+            value: money(doc.status === "voided" ? 0 : balance),
+            icon: "clock",
+            tone: doc.status === "posted" && balance > 0 && dueIn < 0 ? "coral" : "indigo",
+            trend: doc.status === "posted" && balance > 0 && dueIn < 0 ? "bad" : undefined,
+            hint:
+              doc.status !== "posted" || balance <= 0
+                ? undefined
+                : dueIn >= 0
+                  ? `Vence en ${dueIn} día(s)`
+                  : `Vencida hace ${-dueIn} día(s)`,
+          },
+        ];
+  const history = [
+    ...writeoffs.flatMap((w) => [
+      { label: `Castigada · ${money(w.amount)}`, at: w.created_at },
+      ...(w.reversed_at ? [{ label: "Castigo revertido", at: w.reversed_at }] : []),
+    ]),
+    ...(doc.voided_at ? [{ label: "Anulada", at: doc.voided_at }] : []),
+    ...(doc.posted_at ? [{ label: "Contabilizada", at: doc.posted_at }] : []),
+    { label: "Registrada", at: doc.created_at },
+  ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
     <main className="sc-page sc-page-wide">
@@ -172,12 +264,16 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl">Factura {doc.number}</h1>
           <p className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
-            {doc.status === "posted" && <StatusTag status="posted">Contabilizada</StatusTag>}
+            {(doc.status === "posted" || doc.status === "written_off") && <StatusTag status="posted">Contabilizada</StatusTag>}
             <InvoiceTag state={state} />
             {doc.is_opening && <span className="sc-tag">Saldo inicial</span>}
             <span>
               {doc.customer?.name} · emitida el {shortDate(doc.issue_date)} ·{" "}
-              {doc.payment_form === "contado" ? "de contado" : `vence el ${shortDate(doc.due_date)}`}
+              {castigada && active
+                ? `castigada el ${shortDate(active.writeoff_date)}`
+                : doc.payment_form === "contado"
+                  ? "de contado"
+                  : `vence el ${shortDate(doc.due_date)}`}
             </span>
           </p>
         </div>
@@ -208,6 +304,11 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
                 Registrar cobro
               </Link>
             )}
+            {castigada && balance > 0 && (
+              <Link href={cobrar} className="sc-btn-primary">
+                Registrar recuperación
+              </Link>
+            )}
             {doc.status !== "draft" && (
               <Link href={`/companies/${companyId}/ventas/facturas/${doc.id}/imprimir`} className="sc-btn">
                 Descargar PDF
@@ -218,6 +319,11 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
                 <button type="button" className="sc-btn" disabled={busy || !doc.customer?.email} title={doc.customer?.email ? undefined : "El cliente no tiene correo"} onClick={handleEmail}>
                   Enviar por correo
                 </button>
+                {canWriteOff && (
+                  <button type="button" className="sc-btn-warn" disabled={busy} onClick={() => setCastigoOpen(true)}>
+                    Castigar
+                  </button>
+                )}
                 <button type="button" className="sc-btn-warn" disabled={busy} onClick={handleVoid}>
                   Anular
                 </button>
@@ -269,34 +375,52 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
         </section>
       )}
 
-      <SummaryStrip
-        items={[
-          { label: "Total de la factura", value: money(doc.total), icon: "file", tone: "indigo", hint: "Con IVA" },
-          { label: "Retenciones", value: money(rets), icon: "down", tone: "lav", hint: rets ? "Las paga el cliente a la DIAN" : "Sin retenciones" },
-          { label: "Cobrado", value: money(doc.paid), icon: "check-circle", tone: "mint", hint: apps.length ? `${apps.length} cobro(s)` : "Sin cobros todavía" },
-          {
-            label: "Por cobrar",
-            value: money(doc.status === "voided" ? 0 : balance),
-            icon: "clock",
-            tone: doc.status === "posted" && balance > 0 && dueIn < 0 ? "coral" : "indigo",
-            trend: doc.status === "posted" && balance > 0 && dueIn < 0 ? "bad" : undefined,
-            hint:
-              doc.status !== "posted" || balance <= 0
-                ? undefined
-                : dueIn >= 0
-                  ? `Vence en ${dueIn} día(s)`
-                  : `Vencida hace ${-dueIn} día(s)`,
-          },
-        ]}
-      />
+      <SummaryStrip items={strip} />
+
+      {castigada && active && (
+        <p className="sc-alert">
+          Factura castigada el {shortDate(active.writeoff_date)}: ya no aparece en la cartera ni en el estado de cuenta del cliente.
+          {balance > 0 ? ` Por recuperar quedan ${money(balance)}.` : " Ya se recuperó completa."}
+        </p>
+      )}
 
       <div className="sc-doc-cols">
         <InvoiceDocument doc={doc} />
         <div className="sc-panel-col">
+          {castigada && active && (
+            <section className="sc-panel-card">
+              <header className="sc-panel-card-head">
+                <div>
+                  <h3>Castigo</h3>
+                  <p>
+                    {shortDate(active.writeoff_date)} · {active.reason}
+                  </p>
+                </div>
+              </header>
+              <TotalsBox
+                rows={[
+                  { label: "Saldo castigado", value: active.amount },
+                  { label: "Deterioro que tenía", value: active.impairment_used, negative: true },
+                  { label: "Fue al gasto", value: active.expense, kind: "total" },
+                ]}
+              />
+              {active.support && <p className="sc-note mt-2">Soporte: {active.support}</p>}
+              {canWrite && (
+                <>
+                  <button type="button" className="sc-btn mt-3 text-sm" disabled={busy || recovered > 0} onClick={() => handleReverse(active)}>
+                    Revertir castigo
+                  </button>
+                  {recovered > 0 && (
+                    <p className="sc-note mt-2">No se puede revertir porque ya tiene recuperaciones. Si el castigo fue un error, anula primero esos cobros.</p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           <section className="sc-panel-card">
             <header className="sc-panel-card-head">
               <div>
-                <h3>Cobros</h3>
+                <h3>{castigada ? "Cobros y recuperaciones" : "Cobros"}</h3>
               </div>
             </header>
             {apps.length === 0 ? (
@@ -317,6 +441,7 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
                     <span>
                       {receiptLabel(a.receipts!.number)} · {money(a.amount)}
                       {a.receipts!.status === "voided" && " (anulado)"}
+                      {a.is_recovery && " · recuperación"}
                       <small>
                         {shortDate(a.receipts!.receipt_date)} · {METHOD_LABEL[a.receipts!.method] ?? a.receipts!.method}
                       </small>
@@ -346,6 +471,17 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
               <p className="text-sm text-gray-600">—</p>
             )}
           </section>
+          {castigoEntry.length > 0 && (
+            <section className="sc-panel-card">
+              <header className="sc-panel-card-head">
+                <div>
+                  <h3>Asiento del castigo</h3>
+                  <p>Creado al castigar la factura</p>
+                </div>
+              </header>
+              <EntryTable rows={castigoEntry} compact />
+            </section>
+          )}
           <section className="sc-panel-card">
             <header className="sc-panel-card-head">
               <div>
@@ -353,29 +489,31 @@ export default function FacturaClient({ companyId, invoiceId, notice }: { compan
               </div>
             </header>
             <ul className="sc-tl">
-              {doc.voided_at && (
-                <li>
+              {history.map((h) => (
+                <li key={`${h.label}-${h.at}`}>
                   <span>
-                    Anulada<small>{new Date(doc.voided_at).toLocaleString("es-CO", { timeZone: "America/Bogota" })}</small>
+                    {h.label}
+                    <small>{new Date(h.at).toLocaleString("es-CO", { timeZone: "America/Bogota" })}</small>
                   </span>
                 </li>
-              )}
-              {doc.posted_at && (
-                <li>
-                  <span>
-                    Contabilizada<small>{new Date(doc.posted_at).toLocaleString("es-CO", { timeZone: "America/Bogota" })}</small>
-                  </span>
-                </li>
-              )}
-              <li>
-                <span>
-                  Registrada<small>{new Date(doc.created_at).toLocaleString("es-CO", { timeZone: "America/Bogota" })}</small>
-                </span>
-              </li>
+              ))}
             </ul>
           </section>
         </div>
       </div>
+      {canWrite && canWriteOff && castigoOpen && (
+        <CastigoDialog
+          open
+          onClose={() => setCastigoOpen(false)}
+          onDone={async (message) => {
+            setCastigoOpen(false);
+            setStatus(message);
+            apply(await fetchAll());
+          }}
+          customerName={doc.customer?.name ?? ""}
+          invoices={[{ id: doc.id, number: doc.number, due_date: doc.due_date, balance, impairment: doc.impairment ?? 0 }]}
+        />
+      )}
     </main>
   );
 }

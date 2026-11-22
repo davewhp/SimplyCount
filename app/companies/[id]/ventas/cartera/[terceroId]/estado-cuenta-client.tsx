@@ -1,6 +1,7 @@
 "use client";
 
 // Estado de cuenta de un cliente: facturas pendientes, cobros recientes y saldo a favor.
+// Desde aquí también se castigan varias facturas vencidas del cliente a la vez.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
@@ -8,9 +9,11 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, agingBucket, daysBetween, receiptLabel, shortDate } from "@/lib/ventas/calc";
 import { METHOD_LABEL, docText, formatNit } from "@/components/ventas-ui";
+import { Icon } from "@/components/icons";
+import CastigoDialog from "../../castigo-dialog";
 import type { Tercero } from "../../../terceros/terceros-client";
 
-type Inv = { id: string; number: string; issue_date: string; due_date: string; net_total: number; paid: number };
+type Inv = { id: string; number: string; issue_date: string; due_date: string; net_total: number; paid: number; impairment: number };
 type Rec = { id: string; number: number; receipt_date: string; amount: number; applied: number; method: string; advance_created: number; advance_used: number };
 
 export default function EstadoCuentaClient({ companyId, terceroId }: { companyId: string; terceroId: string }) {
@@ -20,16 +23,22 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
   const [invoices, setInvoices] = useState<Inv[]>([]);
   const [receipts, setReceipts] = useState<Rec[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [canWrite, setCanWrite] = useState(false);
+  const [castigoOpen, setCastigoOpen] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
     (async () => {
       const supabase = createSupabaseBrowserClient();
-      const [comp, ter, inv, rec] = await Promise.all([
+      const { data: userData } = await supabase.auth.getUser();
+      const [comp, ter, inv, rec, mem] = await Promise.all([
         supabase.from("companies").select("name, nit").eq("id", companyId).single(),
         supabase.from("terceros").select("*").eq("id", terceroId).maybeSingle(),
-        supabase.from("sales_invoices").select("id, number, issue_date, due_date, net_total, paid").eq("company_id", companyId).eq("tercero_id", terceroId).eq("status", "posted").order("due_date"),
+        supabase.from("sales_invoices").select("id, number, issue_date, due_date, net_total, paid, impairment").eq("company_id", companyId).eq("tercero_id", terceroId).eq("status", "posted").order("due_date"),
         supabase.from("receipts").select("id, number, receipt_date, amount, applied, method, advance_created, advance_used").eq("company_id", companyId).eq("tercero_id", terceroId).eq("status", "posted").order("receipt_date", { ascending: false }),
+        supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
       ]);
       if (!active) return;
       if (ter.error || !ter.data) {
@@ -38,7 +47,16 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
       }
       setCompany(comp.data as { name: string; nit: string });
       setTercero(ter.data as Tercero);
-      setInvoices(((inv.data as Record<string, unknown>[]) ?? []).map((i) => ({ ...(i as unknown as Inv), net_total: Number(i.net_total), paid: Number(i.paid) })));
+      setInvoices(
+        ((inv.data as Record<string, unknown>[]) ?? []).map((i) => ({
+          ...(i as unknown as Inv),
+          net_total: Number(i.net_total),
+          paid: Number(i.paid),
+          impairment: Number(i.impairment ?? 0),
+        })),
+      );
+      const role = mem.data?.role as string | undefined;
+      setCanWrite(role === "owner" || role === "accountant");
       setReceipts(
         ((rec.data as Record<string, unknown>[]) ?? []).map((r) => ({
           ...(r as unknown as Rec),
@@ -52,12 +70,15 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
     return () => {
       active = false;
     };
-  }, [companyId, terceroId]);
+  }, [companyId, terceroId, reload]);
 
   const open = invoices.filter((i) => i.net_total - i.paid > 0);
   const total = open.reduce((s, i) => s + i.net_total - i.paid, 0);
   const overdue = open.filter((i) => i.due_date < today).reduce((s, i) => s + i.net_total - i.paid, 0);
   const advance = receipts.reduce((s, r) => s + r.advance_created - r.advance_used, 0);
+  const castigables = open
+    .filter((i) => i.due_date < today)
+    .map((i) => ({ id: i.id, number: i.number, due_date: i.due_date, balance: i.net_total - i.paid, impairment: i.impairment }));
   const buckets = [0, 0, 0, 0, 0];
   for (const i of open) buckets[agingBucket(daysBetween(i.due_date, today))] += i.net_total - i.paid;
 
@@ -83,6 +104,12 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
           ‹ Cartera
         </Link>
         <span className="ml-auto flex flex-wrap gap-2">
+          {canWrite && castigables.length > 0 && (
+            <button type="button" className="sc-btn-warn" onClick={() => setCastigoOpen(true)}>
+              <Icon name="flag" size={18} />
+              Castigar facturas
+            </button>
+          )}
           <Link href={`/companies/${companyId}/ventas/cobros/nuevo?cliente=${terceroId}`} className="sc-btn">
             Registrar cobro
           </Link>
@@ -91,6 +118,7 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
           </button>
         </span>
       </div>
+      {status && <p className="sc-alert sc-noprint">{status}</p>}
 
       <article className="sc-invoice" aria-label={`Estado de cuenta de ${tercero.name}`}>
         <header className="sc-invoice-head">
@@ -200,6 +228,20 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
           Si ya realizaste algún pago que no aparece aquí, por favor envíanos el comprobante.
         </p>
       </article>
+      {castigoOpen && (
+        <CastigoDialog
+          open
+          onClose={() => setCastigoOpen(false)}
+          onDone={(message) => {
+            setCastigoOpen(false);
+            setStatus(`${message} Ya no aparecen en el estado de cuenta; las ves en Cartera › Castigada.`);
+            setReload((n) => n + 1);
+          }}
+          customerName={tercero.name}
+          invoices={castigables}
+          initial={castigables.filter((i) => daysBetween(i.due_date, today) > 90).map((i) => i.id)}
+        />
+      )}
     </main>
   );
 }

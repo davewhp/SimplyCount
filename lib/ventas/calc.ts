@@ -220,10 +220,11 @@ export function agingBucket(daysOverdue: number): number {
   return 4;
 }
 
-export type InvoiceState = "draft" | "void" | "paid" | "due" | "partial" | "open";
+export type InvoiceState = "draft" | "void" | "written_off" | "paid" | "due" | "partial" | "open";
 export const INVOICE_STATE: Record<InvoiceState, { label: string; tag: string }> = {
   draft: { label: "Borrador", tag: "draft" },
   void: { label: "Anulada", tag: "reversed" },
+  written_off: { label: "Castigada", tag: "written" },
   paid: { label: "Pagada", tag: "paid" },
   due: { label: "Vencida", tag: "due" },
   partial: { label: "Abono", tag: "partial" },
@@ -236,6 +237,7 @@ export function invoiceState(
 ): InvoiceState {
   if (inv.status === "draft") return "draft";
   if (inv.status === "voided") return "void";
+  if (inv.status === "written_off") return "written_off";
   if (Number(inv.net_total) - Number(inv.paid) <= 0) return "paid";
   if (inv.due_date < today) return "due";
   if (Number(inv.paid) > 0) return "partial";
@@ -259,3 +261,48 @@ export function allocateOldestFirst(
 }
 
 export const receiptLabel = (n: number) => `RC-${String(n).padStart(4, "0")}`;
+
+// Deterioro de cartera: porcentajes por tiempo de vencida (por defecto, los de la provisión general
+// que acepta la DIAN: art. 1.2.1.18.21 del Decreto 1625 de 2016)
+export const IMPAIRMENT_BANDS = ["Hasta 3 meses", "De 3 a 6 meses", "De 6 a 12 meses", "Más de 12 meses"];
+export const IMPAIRMENT_DEFAULT_RATES = [0, 5, 10, 15];
+
+export function impairmentBand(daysOverdue: number): number {
+  if (daysOverdue > 365) return 3;
+  if (daysOverdue > 180) return 2;
+  if (daysOverdue > 90) return 1;
+  return 0;
+}
+
+// Motivos para castigar una factura
+export const WRITE_OFF_REASONS = [
+  "Cliente en liquidación o insolvencia",
+  "Deuda prescrita",
+  "Cobro jurídico sin resultado",
+  "Cliente no localizable",
+  "Acuerdo de pago incumplido",
+  "Otro",
+];
+
+// Asiento del castigo de una factura (misma lógica que write_off_invoices)
+export function writeOffEntry(balance: number, impairment: number, customerName: string): EntryRow[] {
+  const expense = Math.max(balance - impairment, 0);
+  const released = Math.max(impairment - balance, 0);
+  return [
+    { code: "139905", name: "Deterioro · Clientes (lo que ya tenía)", debit: impairment, credit: 0 },
+    { code: "519910", name: "Deterioro de cartera · Deudores (gasto)", debit: expense, credit: 0 },
+    { code: "130505", name: `Clientes nacionales${customerName ? ` · ${customerName}` : ""}`, debit: 0, credit: balance },
+    { code: "425035", name: "Recuperaciones · De deterioro", debit: 0, credit: released },
+  ].filter((r) => r.debit > 0 || r.credit > 0);
+}
+
+// Asiento de un cálculo de deterioro: lo que sube va al gasto, lo que baja vuelve como ingreso
+// (igual que run_impairment en la base de datos: cada factura sube o baja por separado).
+export function impairmentEntry(increase: number, decrease: number): EntryRow[] {
+  const net = increase - decrease;
+  return [
+    { code: "519910", name: "Deterioro de cartera · Deudores (gasto)", debit: increase, credit: 0 },
+    { code: "139905", name: "Deterioro · Clientes", debit: net < 0 ? -net : 0, credit: net > 0 ? net : 0 },
+    { code: "425035", name: "Recuperaciones · De deterioro (ingreso)", debit: 0, credit: decrease },
+  ].filter((r) => r.debit > 0 || r.credit > 0);
+}

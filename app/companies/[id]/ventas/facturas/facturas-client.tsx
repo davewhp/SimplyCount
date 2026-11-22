@@ -15,6 +15,7 @@ const FILTERS: { key: "todas" | InvoiceState | "abiertas"; label: string }[] = [
   { key: "abiertas", label: "Por cobrar" },
   { key: "due", label: "Vencidas" },
   { key: "paid", label: "Pagadas" },
+  { key: "written_off", label: "Castigadas" },
   { key: "draft", label: "Borradores" },
   { key: "void", label: "Anuladas" },
 ];

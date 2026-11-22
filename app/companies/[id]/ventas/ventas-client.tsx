@@ -23,7 +23,7 @@ export type InvoiceRow = {
   vat: number;
   net_total: number;
   paid: number;
-  status: "draft" | "posted" | "voided";
+  status: "draft" | "posted" | "voided" | "written_off";
   is_opening: boolean;
   payment_form: "credito" | "contado";
   created_at: string;
@@ -83,10 +83,11 @@ export default function VentasClient({ companyId }: { companyId: string }) {
 
   const base = `/companies/${companyId}/ventas`;
   const month = today.slice(0, 7);
-  const posted = invoices.filter((i) => i.status === "posted");
-  const open = posted.filter((i) => i.net_total - i.paid > 0);
+  // Las castigadas siguen contando como ventas del mes en que se emitieron, pero ya no son cartera
+  const billed = invoices.filter((i) => i.status === "posted" || i.status === "written_off");
+  const open = invoices.filter((i) => i.status === "posted" && i.net_total - i.paid > 0);
   const saldo = (i: InvoiceRow) => i.net_total - i.paid;
-  const monthSales = posted.filter((i) => !i.is_opening && i.issue_date.slice(0, 7) === month);
+  const monthSales = billed.filter((i) => !i.is_opening && i.issue_date.slice(0, 7) === month);
   const ventasMes = monthSales.reduce((s, i) => s + i.total - i.vat, 0);
   const porCobrar = open.reduce((s, i) => s + saldo(i), 0);
   const vencidas = open.filter((i) => i.due_date < today);
@@ -101,7 +102,7 @@ export default function VentasClient({ companyId }: { companyId: string }) {
   const prevStart = `${py}-${String(pm).padStart(2, "0")}-01`;
   const prevEnd = `${py}-${String(pm).padStart(2, "0")}-${String(cut).padStart(2, "0")}`;
   const inPrev = (d: string) => d >= prevStart && d <= prevEnd;
-  const ventasPrev = posted.filter((i) => !i.is_opening && inPrev(i.issue_date)).reduce((s, i) => s + i.total - i.vat, 0);
+  const ventasPrev = billed.filter((i) => !i.is_opening && inPrev(i.issue_date)).reduce((s, i) => s + i.total - i.vat, 0);
   const cobradoPrev = receipts.filter((r) => inPrev(r.receipt_date)).reduce((s, r) => s + r.amount, 0);
   const versus = (now: number, before: number, fallback: string): Pick<StatItem, "hint" | "trend" | "trendIcon"> => {
     if (!(before > 0)) return { hint: fallback };
@@ -118,7 +119,7 @@ export default function VentasClient({ companyId }: { companyId: string }) {
     return {
       label: monthLabel(y, mm),
       values: [
-        posted.filter((i) => !i.is_opening && i.issue_date.slice(0, 7) === key).reduce((s, i) => s + i.total, 0),
+        billed.filter((i) => !i.is_opening && i.issue_date.slice(0, 7) === key).reduce((s, i) => s + i.total, 0),
         receipts.filter((r) => r.receipt_date.slice(0, 7) === key).reduce((s, r) => s + r.amount, 0),
       ],
     };
@@ -298,7 +299,7 @@ export default function VentasClient({ companyId }: { companyId: string }) {
                   </small>
                   <span className="flex items-baseline justify-between gap-2">
                     <small>Total {money(i.total)}</small>
-                    <strong>{i.status === "posted" ? `Por cobrar ${money(saldo(i))}` : "Borrador"}</strong>
+                    <strong>{i.status === "posted" ? `Por cobrar ${money(saldo(i))}` : i.status === "written_off" ? "Castigada" : "Borrador"}</strong>
                   </span>
                 </Link>
               ))}

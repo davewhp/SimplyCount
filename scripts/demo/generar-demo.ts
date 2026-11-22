@@ -4,7 +4,8 @@
  * Genera un archivo SQL que llena DOS empresas completas para un usuario que ya existe:
  * configuración inicial, saldos iniciales, terceros, productos, facturas (pagadas, abonadas,
  * vencidas, de contado, anulada y en borrador), cobros (con anticipos y uno anulado), cartera por
- * edades, tesorería, compras y costo de ventas, nómina de seis meses con su pago y PILA, pagos de
+ * edades, deterioro de cartera (dos cierres) y una factura castigada (con su recuperación en la
+ * primera empresa), tesorería, compras y costo de ventas, nómina de seis meses con su pago y PILA, pagos de
  * retenciones e IVA, asientos (uno reversado y borradores), conciliación bancaria e invitaciones.
  * Las fechas son relativas al día en que se genera: los paneles siempre se ven al día. Todo se
  * registra con las mismas funciones que usa la app, así que los saldos cuadran como en la vida real.
@@ -197,6 +198,9 @@ type Company = {
   advanceClient?: string;
   openAdvance?: { client: string; amount: number; daysAgo: number; ref: string }; // anticipo que queda como saldo a favor
   voidedReceipt?: boolean; // un cobro registrado en la cuenta equivocada y anulado
+  // Cartera de difícil cobro: la factura más antigua del cliente se castiga (con un abono antes y,
+  // si se indica, una recuperación este mes); sus otras facturas vencidas llevan deterioro individual
+  writeOff?: { client: string; reason: string; support: string; abonoPct?: number; individualPct?: number; recovery?: { amount: number; ref: string } };
   walkIn?: string; // cliente de la venta de contado de hoy
   invite: { email: string; role: "accountant" | "viewer" };
 };
@@ -270,6 +274,14 @@ const c1: Company = {
   ],
   advanceClient: "almendros",
   voidedReceipt: true,
+  writeOff: {
+    client: "sabor",
+    reason: "Cliente en liquidación o insolvencia",
+    support: "Auto de apertura de liquidación judicial de la Superintendencia de Sociedades y tres cartas de cobro sin respuesta.",
+    abonoPct: 0.2,
+    individualPct: 50,
+    recovery: { amount: 2_000_000, ref: "Pago del liquidador" },
+  },
   invite: { email: "contadora@caribe.example", role: "accountant" },
 };
 
@@ -323,6 +335,11 @@ const c2: Company = {
     { day: 28, concept: "GTO_FIN", tr: "banco", desc: "Comisiones y gastos bancarios", range: [28_000, 46_000] },
   ],
   openingInvoices: [{ client: "monteverde", daysBefore: 25, lines: [["con", 30], ["nub", 1]] }],
+  writeOff: {
+    client: "monteverde",
+    reason: "Cobro jurídico sin resultado",
+    support: "Concepto del abogado externo: el deudor no tiene bienes embargables; se agotó el cobro prejurídico y jurídico.",
+  },
   walkIn: "logistica",
   openAdvance: { client: "universidad", amount: 6_000_000, daysAgo: 9, ref: "Anticipo diplomado de diciembre" },
   invite: { email: "gerencia@andina.example", role: "viewer" },
@@ -408,6 +425,10 @@ function pickItems(c: Company, client: Tercero): [Product, number][] {
   return chosen.map((p) => [p, Math.max(1, Math.round(between(p.qty[0], p.qty[1]) * scale))]);
 }
 
+// Fechas del castigo y de los dos cálculos de deterioro (cierres de los dos últimos meses completos)
+const impairmentRuns = () => [months[4].last, months[5].last];
+const writeOffDate = (c: Company) => (c.key === "c1" ? addDays(months[5].last, -1) : dayOf(months[5], 20));
+
 function planInvoices(c: Company): Inv[] {
   const invs: Inv[] = [];
   const byKey = new Map(c.terceros.map((t) => [t.key, t]));
@@ -430,7 +451,12 @@ function planInvoices(c: Company): Inv[] {
     const month: Inv[] = [];
     let voided = false;
     for (const day of days) {
-      const client = weighted(customers.map((t) => [t, t.weight ?? 1] as [Tercero, number]));
+      let client = weighted(customers.map((t) => [t, t.weight ?? 1] as [Tercero, number]));
+      // Al cliente que se va a castigar no se le vende a crédito en los últimos meses (ya estaba en problemas)
+      if (c.writeOff && client.key === c.writeOff.client && dayOf(mo, day) > addDays(writeOffDate(c), -45)) {
+        const rest = customers.filter((t) => t.key !== client.key);
+        client = weighted(rest.map((t) => [t, t.weight ?? 1] as [Tercero, number]));
+      }
       const contado = client.term === 0 || (client.cash ?? 0) > rnd();
       const inv = buildInvoice(c, `${c.prefix} ${number++}`, client, dayOf(mo, day), pickItems(c, client), { form: contado ? "contado" : "credito" });
       month.push(inv);
@@ -497,10 +523,13 @@ function assignFates(c: Company, invs: Inv[]) {
   };
   const slow = (i: Inv) => !!i.client.slow;
   const over90 = pickBucket(91, 400, 2, slow);
+  // Y dos de otros clientes en distintos tramos, para que el deterioro por edades tenga de todo
+  const other = (i: Inv) => !slow(i);
+  over90.push(...pickBucket(91, 180, 1, other), ...pickBucket(181, 400, 1, other));
   const b61 = pickBucket(61, 90, 1, slow);
   const b31 = pickBucket(31, 60, 2);
   const b1 = pickBucket(1, 30, 3);
-  take(over90, 2, "open");
+  take(over90, over90.length, "open");
   take(b61, 1, "open");
   if (b31.length) b31[0].fate = "open";
   if (b31.length > 1) b31[1].fate = "partial";
@@ -588,6 +617,9 @@ end if;
 -- Limpieza de la demo anterior (en este orden por las llaves que lo exigen)
 create temp table demo_old on commit drop as
   select id from public.companies where created_by = pg_temp.idx('user') and nit in (${allNits});
+delete from public.impairment_lines where company_id in (select id from demo_old);
+delete from public.impairment_runs where company_id in (select id from demo_old);
+delete from public.receivable_writeoffs where company_id in (select id from demo_old);
 delete from public.receipt_applications where receipt_id in (select id from public.receipts where company_id in (select id from demo_old));
 delete from public.receipts where company_id in (select id from demo_old);
 delete from public.sales_invoice_lines where invoice_id in (select id from public.sales_invoices where company_id in (select id from demo_old));
@@ -761,6 +793,40 @@ values (${id(C)}, 'mensual', true, ${id(tr(c.bank))}, ${q(`2010000${payerLast4}`
     const a = c.openAdvance;
     sql(`perform public.register_receipt(${id(C)}, ${id(`${C}.t.${a.client}`)}, ${d(addDays(today, -a.daysAgo))}, ${id(tr(c.bank))}, ${a.amount}, 'transferencia', ${q(a.ref)}, 0, 0, 0, 0, '[]'::jsonb);`);
     flow(c.bank, addDays(today, -a.daysAgo), a.amount);
+  }
+
+  // Deterioro al cierre de los dos últimos meses y castigo de la factura más antigua del cliente moroso
+  if (c.writeOff) {
+    const W = c.writeOff;
+    note("Cartera de difícil cobro: abono, deterioro al cierre de mes, castigo y recuperación");
+    const target = invs
+      .filter((i) => i.client.key === W.client && i.fate === "open" && i.form === "credito")
+      .sort((a, b) => (a.due < b.due ? -1 : 1))[0];
+    if (!target) throw new Error(`${c.name}: el cliente ${W.client} no tiene facturas abiertas para castigar`);
+    const [run1, run2] = impairmentRuns();
+    const castigo = writeOffDate(c);
+    if (diffDays(target.due, castigo) <= 90) throw new Error(`${c.name}: ${target.number} no lleva más de 90 días vencida al castigarla`);
+    if (W.abonoPct) {
+      const amount = roundTo(target.calc.net * W.abonoPct, 1000);
+      const date = dayOf(months[1], 12);
+      sql(`perform public.register_receipt(${id(C)}, ${id(`${C}.t.${W.client}`)}, ${d(date)}, ${id(tr(c.bank))}, ${amount}, 'transferencia', ${q(`Abono a ${target.number}`)}, 0, 0, 0, 0, ${j([{ invoice_id: `@${target.key}`, amount }])});`);
+      flow(c.bank, date, amount);
+    }
+    const rates = j([0, 5, 10, 15]);
+    sql(`perform public.run_impairment(${id(C)}, ${d(run1)}, ${rates}, '{}'::jsonb);`);
+    sql(`perform public.write_off_invoices(array[${id(target.key)}], ${d(castigo)}, ${q(W.reason)}, ${q(W.support)});`);
+    // Las demás facturas vencidas de ese cliente: deterioro individual (se espera recuperar solo una parte)
+    const others = W.individualPct
+      ? invs.filter((i) => i !== target && i.client.key === W.client && (i.fate === "open" || i.fate === "partial") && diffDays(i.due, run2) > 90)
+      : [];
+    const overrides = others.length ? j(Object.fromEntries(others.map((i) => [`@${i.key}`, W.individualPct]))) : "'{}'::jsonb";
+    sql(`perform public.run_impairment(${id(C)}, ${d(run2)}, ${rates}, ${overrides});`);
+    if (W.recovery) {
+      const date = minD(dayOf(months[6], 12), yesterday);
+      sql(`perform public.register_receipt(${id(C)}, ${id(`${C}.t.${W.client}`)}, ${d(date)}, ${id(tr(c.bank))}, ${W.recovery.amount}, 'transferencia', ${q(W.recovery.ref)}, 0, 0, 0, 0, ${j([{ invoice_id: `@${target.key}`, amount: W.recovery.amount }])});`);
+      flow(c.bank, date, W.recovery.amount);
+    }
+    if (detail) console.log(`  ${c.name}: castiga ${target.number} el ${castigo}; deterioro individual de ${W.individualPct ?? 0} % en ${others.map((i) => i.number).join(", ") || "ninguna"}`);
   }
 
   // Tesorería: gastos y otros ingresos de cada mes
@@ -937,7 +1003,8 @@ where (select coalesce(sum(withholding), 0) from ${items_}) + ${purchaseRet} > 0
     const taxed = regular.filter((i) => i.fate !== "void" && i.fate !== "draft" && i.issue >= pStart && i.issue <= pEnd);
     flow(c.bank, payDay, -(taxed.reduce((s, i) => s + i.calc.vat - i.calc.ret.vat, 0) - descontable));
     const period = `${MONTHS[pm - 1]} a ${MONTHS[em - 1]} de ${ey}`;
-    const sales = `public.sales_invoices where company_id = ${id(C)} and status = 'posted' and not is_opening and issue_date between ${d(pStart)} and ${d(pEnd)}`;
+    // Las castigadas también: el IVA se causó al facturar y el castigo no lo cambia
+    const sales = `public.sales_invoices where company_id = ${id(C)} and status in ('posted', 'written_off') and not is_opening and issue_date between ${d(pStart)} and ${d(pEnd)}`;
     sql(`perform public.create_journal_entry(${id(C)}, ${d(payDay)}, ${q(`Pago de IVA de ${period} (formulario 300)`)}, (
   select jsonb_build_array(${line(acc(C, "2408"), `g - ${descontable}`, 0)}, ${line(tacc(tr(c.bank)), 0, `g - ${descontable} - r`)})
     || case when r > 0 then jsonb_build_array(${line(acc(C, "135517"), 0, "r")}) else '[]'::jsonb end
@@ -1028,6 +1095,10 @@ update public.receipts x
   from (select r.id, pg_temp.ts(r.receipt_date, 600 + 9 * row_number() over (partition by r.company_id, r.receipt_date order by r.number)) as t
           from public.receipts r where r.company_id in (select id from demo_co)) o
  where x.id = o.id;
+update public.receivable_writeoffs x set created_at = pg_temp.ts(x.writeoff_date, 960)
+  from demo_co d where x.company_id = d.id;
+update public.impairment_runs x set created_at = pg_temp.ts(x.run_date, 1080)
+  from demo_co d where x.company_id = d.id;
 update public.payroll_runs x set created_at = pg_temp.ts(least(x.period_end - 2, ${d(today)}), 900)
   from demo_co d where x.company_id = d.id;
 update public.journal_entries x set created_at = greatest(pg_temp.ts(x.entry_date, 420 + 4 * o.n), d.t0 + (100 + o.n) * interval '1 minute')
@@ -1043,6 +1114,8 @@ sql(`select c.name as empresa,
        (select count(*) from public.receipts r where r.company_id = c.id) as cobros,
        (select count(*) from public.journal_entries e where e.company_id = c.id) as asientos,
        (select count(*) from public.payroll_runs p where p.company_id = c.id) as nominas,
+       (select count(*) from public.receivable_writeoffs w where w.company_id = c.id) as castigos,
+       (select count(*) from public.impairment_runs r where r.company_id = c.id) as deterioros,
        (select count(*) from public.terceros t where t.company_id = c.id) as terceros
   from public.companies c
  where c.created_by = (select id from auth.users where lower(email) = lower(${q(email)})) and c.nit in (${allNits})

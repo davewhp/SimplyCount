@@ -10,6 +10,7 @@ import { INVOICE_STATE, type EntryRow, type InvoiceState } from "@/lib/ventas/ca
 const TAG_ICON: Record<string, IconName> = {
   draft: "pencil",
   reversed: "ban",
+  written: "flag",
   paid: "check",
   due: "alert",
   partial: "half",

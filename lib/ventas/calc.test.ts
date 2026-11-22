@@ -10,6 +10,9 @@ import {
   lineAmounts,
   nextInvoiceNumber,
   suggestRetentions,
+  impairmentBand,
+  impairmentEntry,
+  writeOffEntry,
   type InvoiceLineInput,
 } from "./calc";
 
@@ -119,6 +122,7 @@ test("consecutivo, edades de cartera y estado de la factura", () => {
   assert.equal(invoiceState({ status: "posted", net_total: 100, paid: 40, due_date: "2026-11-30" }, today), "partial");
   assert.equal(invoiceState({ status: "posted", net_total: 100, paid: 100, due_date: "2026-11-01" }, today), "paid");
   assert.equal(invoiceState({ status: "voided", net_total: 100, paid: 0, due_date: "2026-11-01" }, today), "void");
+  assert.equal(invoiceState({ status: "written_off", net_total: 100, paid: 0, due_date: "2026-01-01" }, today), "written_off");
 });
 
 test("cobro: se aplica primero a las facturas más antiguas", () => {
@@ -130,4 +134,35 @@ test("cobro: se aplica primero a las facturas más antiguas", () => {
   ];
   assert.deepEqual(allocateOldestFirst(inv, 3034750), { a: 530000, b: 990250, c: 1514500, d: 0 });
   assert.deepEqual(allocateOldestFirst(inv, 1000000), { a: 530000, b: 470000, c: 0, d: 0 });
+});
+
+test("tramo del deterioro por días de vencida (3, 6 y 12 meses)", () => {
+  assert.equal(impairmentBand(0), 0);
+  assert.equal(impairmentBand(90), 0);
+  assert.equal(impairmentBand(91), 1);
+  assert.equal(impairmentBand(180), 1);
+  assert.equal(impairmentBand(181), 2);
+  assert.equal(impairmentBand(365), 2);
+  assert.equal(impairmentBand(366), 3);
+});
+
+test("asiento del castigo: usa el deterioro y el resto va al gasto", () => {
+  const rows = writeOffEntry(8432150, 421608, "Cliente");
+  assert.deepEqual(
+    rows.map((r) => [r.code, r.debit, r.credit]),
+    [["139905", 421608, 0], ["519910", 8010542, 0], ["130505", 0, 8432150]],
+  );
+  // Si el deterioro supera el saldo, el exceso vuelve como ingreso
+  const over = writeOffEntry(207180, 410718, "");
+  assert.deepEqual(over.map((r) => [r.code, r.debit, r.credit]), [["139905", 410718, 0], ["130505", 0, 207180], ["425035", 0, 203538]]);
+  const sum = (k: "debit" | "credit") => over.reduce((s, r) => s + r[k], 0);
+  assert.equal(sum("debit"), sum("credit"));
+});
+
+test("asiento del deterioro: sube al gasto, baja como ingreso", () => {
+  assert.deepEqual(impairmentEntry(1000, 0).map((r) => [r.code, r.debit, r.credit]), [["519910", 1000, 0], ["139905", 0, 1000]]);
+  assert.deepEqual(impairmentEntry(0, 400).map((r) => [r.code, r.debit, r.credit]), [["139905", 400, 0], ["425035", 0, 400]]);
+  const mixed = impairmentEntry(100, 30);
+  assert.deepEqual(mixed.map((r) => [r.code, r.debit, r.credit]), [["519910", 100, 0], ["139905", 0, 70], ["425035", 0, 30]]);
+  assert.deepEqual(impairmentEntry(0, 0), []);
 });

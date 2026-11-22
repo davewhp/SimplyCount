@@ -9,7 +9,8 @@ import type { Tercero } from "../../../terceros/terceros-client";
 export type InvoiceDoc = {
   id: string;
   number: string;
-  status: "draft" | "posted" | "voided";
+  status: "draft" | "posted" | "voided" | "written_off";
+  impairment?: number; // deterioro vigente de la factura
   issue_date: string;
   due_date: string;
   payment_form: "credito" | "contado";
