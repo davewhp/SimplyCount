@@ -1,194 +1,235 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+// Estado de situación financiera a una fecha y estado de resultados por función para un periodo, con detalle por grupo o por cuenta.
+import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import { money } from "@/lib/format";
+import { todayBogota } from "@/lib/payroll/dates";
+import { addDays, shortDate } from "@/lib/ventas/calc";
+import { closing, incomeStatement, missingNames, rollup, type Node, type TbRow } from "@/lib/reports";
+import { downloadXlsx, fileName, type Cell } from "@/lib/xlsx";
+import { PanelHead, SummaryStrip } from "@/components/panel";
+import { Icon } from "@/components/icons";
+import InfoTip from "@/components/info-tip";
 
-type Row = { section: string; code: string; name: string; amount: number };
-
-const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP" });
-const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-const yearStart = () => `${today().slice(0, 4)}-01-01`;
+const SECTIONS = [
+  { cls: "1", label: "Activo" },
+  { cls: "2", label: "Pasivo" },
+  { cls: "3", label: "Patrimonio" },
+] as const;
 
 export default function EstadosClient({ companyId }: { companyId: string }) {
-  const [balanceDate, setBalanceDate] = useState(today);
-  const [from, setFrom] = useState(yearStart);
+  const today = todayBogota();
+  const [at, setAt] = useState(today);
+  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`);
   const [to, setTo] = useState(today);
-  const [balance, setBalance] = useState<Row[]>([]);
-  const [income, setIncome] = useState<Row[]>([]);
+  const [detail, setDetail] = useState<2 | 4>(2);
+  const [company, setCompany] = useState({ name: "", nit: "" });
+  const [bal, setBal] = useState<Node[]>([]);
+  const [pnlNodes, setPnlNodes] = useState<Node[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  // Solo actualiza estado después de la consulta (no de forma síncrona)
-  async function load() {
-    const supabase = createSupabaseBrowserClient();
-    const [bs, is] = await Promise.all([
-      supabase.rpc("balance_sheet", { p_company_id: companyId, p_date: balanceDate }),
-      supabase.rpc("income_statement", { p_company_id: companyId, p_from: from, p_to: to }),
-    ]);
-    if (bs.error || is.error) {
-      setError((bs.error ?? is.error)?.message ?? "No se pudieron cargar los estados");
-    } else {
-      setError(null);
-      setBalance((bs.data as Row[]) ?? []);
-      setIncome((is.data as Row[]) ?? []);
-    }
-    setLoading(false);
-  }
-
-  async function handleRefresh() {
-    setLoading(true);
-    await load();
-  }
 
   useEffect(() => {
+    if (!at || !from || !to || from > to) return;
     let active = true;
-    const supabase = createSupabaseBrowserClient();
-    Promise.all([
-      supabase.rpc("balance_sheet", { p_company_id: companyId, p_date: today() }),
-      supabase.rpc("income_statement", { p_company_id: companyId, p_from: yearStart(), p_to: today() }),
-    ]).then(([bs, is]) => {
+    (async () => {
+      const supabase = createSupabaseBrowserClient();
+      const tb = (d: string) => supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: d });
+      const [bAt, bTo, bBefore, comp] = await Promise.all([tb(at), tb(to), tb(addDays(from, -1)), supabase.from("companies").select("name, nit").eq("id", companyId).maybeSingle()]);
+      const rows = [...((bAt.data as TbRow[] | null) ?? []), ...((bTo.data as TbRow[] | null) ?? [])];
+      const need = missingNames(rows, {});
+      const tpl = need.length ? await supabase.from("puc_template").select("code, name").in("code", need) : { data: [] };
       if (!active) return;
-      if (bs.error || is.error) {
-        setError((bs.error ?? is.error)?.message ?? "No se pudieron cargar los estados");
-        return;
-      }
-      setBalance((bs.data as Row[]) ?? []);
-      setIncome((is.data as Row[]) ?? []);
-    });
+      const names = Object.fromEntries(((tpl.data as { code: string; name: string }[] | null) ?? []).map((t) => [t.code, t.name]));
+      setBal(rollup((bAt.data as TbRow[] | null) ?? [], null, names));
+      setPnlNodes(rollup((bTo.data as TbRow[] | null) ?? [], (bBefore.data as TbRow[] | null) ?? [], names));
+      setCompany({ name: (comp.data?.name as string | undefined) ?? "", nit: (comp.data?.nit as string | undefined) ?? "" });
+      setError(bAt.error?.message ?? bTo.error?.message ?? bBefore.error?.message ?? null);
+      setLoaded(true);
+    })();
     return () => {
       active = false;
     };
-  }, [companyId]);
+  }, [companyId, at, from, to]);
 
-  const bal = useMemo(() => {
-    const sum = (s: string) =>
-      balance.filter((r) => r.section === s).reduce((t, r) => t + Number(r.amount), 0);
-    const activo = sum("activo");
-    const pasivo = sum("pasivo");
-    const patrimonio = sum("patrimonio");
-    return { activo, pasivo, patrimonio, cuadra: Math.abs(activo - (pasivo + patrimonio)) < 0.005 };
-  }, [balance]);
+  // Situación financiera: las cuentas de resultado (4 a 7) sin cerrar se muestran como utilidad del ejercicio dentro del patrimonio
+  const cls = (c: string) => bal.find((n) => n.code === c);
+  const result = ["4", "5", "6", "7"].reduce((s, c) => {
+    const n = cls(c);
+    return s + (n ? (c === "4" ? closing(n) : -closing(n)) : 0);
+  }, 0);
+  const totals = { "1": cls("1") ? closing(cls("1")!) : 0, "2": cls("2") ? closing(cls("2")!) : 0, "3": (cls("3") ? closing(cls("3")!) : 0) + result };
+  const cuadra = Math.abs(totals["1"] - totals["2"] - totals["3"]) < 0.5;
+  const rowsOf = (c: string) => bal.filter((n) => n.level === detail && n.code.startsWith(c) && Math.abs(closing(n)) >= 0.5);
+  const pnl = incomeStatement(pnlNodes, detail);
+  const net = pnl[pnl.length - 1]?.total ?? 0;
 
-  const res = useMemo(() => {
-    const sum = (s: string) =>
-      income.filter((r) => r.section === s).reduce((t, r) => t + Number(r.amount), 0);
-    const ingresos = sum("ingresos");
-    const costos = sum("costos");
-    const gastos = sum("gastos");
-    return { ingresos, costos, gastos, utilidad: ingresos - costos - gastos };
-  }, [income]);
-
-  const sectionRows = (section: string) => balance.filter((r) => r.section === section);
+  function exportar() {
+    const head = (t: string, p: string): Cell[][] => [[t], [`${company.name} · NIT ${company.nit}`], [p], []];
+    const esf: Cell[][] = [...head("Estado de situación financiera", `Al ${at}`), ["Código", "Cuenta", "Valor"]];
+    const bold = [0, 4];
+    for (const s of SECTIONS) {
+      esf.push([s.cls, s.label.toUpperCase(), ""]);
+      bold.push(esf.length - 1);
+      rowsOf(s.cls).forEach((n) => esf.push([n.code, n.name, closing(n)]));
+      if (s.cls === "3") esf.push(["", "Utilidad (pérdida) del ejercicio", result]);
+      esf.push(["", `Total ${s.label.toLowerCase()}`, totals[s.cls]]);
+      bold.push(esf.length - 1);
+    }
+    esf.push(["", "Total pasivo y patrimonio", totals["2"] + totals["3"]]);
+    bold.push(esf.length - 1);
+    const er: Cell[][] = [...head("Estado de resultados", `Del ${from} al ${to}`), ["Código", "Concepto", "Valor"]];
+    const boldEr = [0, 4];
+    for (const b of pnl) {
+      for (const l of b.lines) {
+        er.push(["", l.line.sign > 0 ? l.line.label : `Menos: ${l.line.label.toLowerCase()}`, l.amount]);
+        boldEr.push(er.length - 1);
+        l.detail.forEach((n) => er.push([n.code, n.name, n.d]));
+      }
+      er.push(["", b.label, b.total]);
+      boldEr.push(er.length - 1);
+    }
+    downloadXlsx(fileName("Estados financieros", company.name, to), [
+      { name: "Situación financiera", rows: esf, freeze: 5, boldRows: bold },
+      { name: "Estado de resultados", rows: er, freeze: 5, boldRows: boldEr },
+    ]);
+  }
 
   return (
-    <main className="sc-page gap-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-3xl">Estados financieros</h1>
-        <p className="text-sm text-gray-600">Solo cuentan los asientos contabilizados.</p>
-      </header>
-
-      <section className="sc-card flex flex-wrap items-end gap-4">
-        <label className="flex flex-col gap-1 text-sm">
-          Balance general al
-          <input type="date" value={balanceDate} onChange={(e) => setBalanceDate(e.target.value)} className="sc-input" />
+    <main className="sc-page sc-page-wide">
+      <PanelHead
+        title="Estados financieros"
+        subtitle={`${company.name}${company.nit ? ` · NIT ${company.nit}` : ""} · solo cuentan los asientos contabilizados`}
+        actions={
+          <>
+            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded}>
+              <Icon name="down" size={18} />
+              Exportar a Excel
+            </button>
+            <button type="button" className="sc-btn" onClick={() => window.print()}>
+              Imprimir o PDF
+            </button>
+          </>
+        }
+      />
+      <section className="sc-card sc-noprint flex flex-wrap items-end gap-3">
+        <label className="sc-form-field">
+          Situación financiera al
+          <input className="sc-input" type="date" value={at} onChange={(e) => setAt(e.target.value || today)} />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="sc-form-field">
           Resultados desde
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="sc-input" />
+          <input className="sc-input" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="sc-form-field">
           hasta
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="sc-input" />
+          <input className="sc-input" type="date" value={to} onChange={(e) => setTo(e.target.value || today)} />
         </label>
-        <button type="button" onClick={handleRefresh} disabled={loading} className="sc-btn-primary">
-          {loading ? "Calculando..." : "Actualizar"}
-        </button>
+        <div className="sc-form-field">
+          <span>Detalle</span>
+          <div className="sc-seg" role="group" aria-label="Detalle">
+            <button type="button" aria-pressed={detail === 2} onClick={() => setDetail(2)}>
+              Por grupo
+            </button>
+            <button type="button" aria-pressed={detail === 4} onClick={() => setDetail(4)}>
+              Por cuenta
+            </button>
+          </div>
+        </div>
       </section>
+      {error && <p className="sc-alert" data-tone="warn">{error}</p>}
 
-      {error && <p className="text-red-700">{error}</p>}
+      <SummaryStrip
+        items={[
+          { label: "Lo que tienes (activo)", value: money(totals["1"]), icon: "building", tone: "indigo" },
+          { label: "Lo que debes (pasivo)", value: money(totals["2"]), icon: "file", tone: "coral" },
+          { label: "Lo que es tuyo (patrimonio)", value: money(totals["3"]), icon: "pie", tone: "mint" },
+          { label: "Utilidad del periodo", value: money(net), icon: "trend", tone: "lav", ...(net < 0 ? { trend: "bad" as const } : {}) },
+        ]}
+      />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl">Balance general</h2>
-        <div className="grid gap-6 md:grid-cols-2">
-          {(["activo", "pasivo", "patrimonio"] as const).map((s) => (
-            <div key={s} className="sc-card">
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-600">
-                {s === "activo" ? "Activos" : s === "pasivo" ? "Pasivos" : "Patrimonio"}
-              </h3>
-              <table className="w-full text-sm">
-                <tbody>
-                  {sectionRows(s).map((r) => (
-                    <tr key={`${r.code}-${r.name}`}>
-                      <td>
-                        {r.code} {r.name}
-                      </td>
-                      <td className="text-right">{money.format(Number(r.amount))}</td>
-                    </tr>
-                  ))}
-                  {sectionRows(s).length === 0 && (
-                    <tr>
-                      <td className="text-gray-600">Sin saldos</td>
-                    </tr>
-                  )}
+      <section className="sc-card">
+        <div className="sc-head-row">
+          <h2 className="sc-h2">
+            Estado de situación financiera · al {shortDate(at)}
+            <InfoTip>Lo que tiene la empresa (activo) es igual a lo que debe (pasivo) más lo que es de los socios (patrimonio).</InfoTip>
+          </h2>
+          <span className={`sc-chip ${cuadra ? "text-emerald-700" : "text-red-700"}`}>
+            <Icon name={cuadra ? "check-circle" : "warn"} size={18} />
+            {cuadra ? "Activo = pasivo + patrimonio" : "No cuadra: revisa los asientos"}
+          </span>
+        </div>
+        <div className="sc-doc-cols mt-3">
+          {[["1"], ["2", "3"]].map((col) => (
+            <table key={col[0]} className="w-full text-sm">
+              <tbody>
+                {col.map((c) => {
+                  const s = SECTIONS.find((x) => x.cls === c)!;
+                  return [
+                    <tr key={`${c}-h`} className="font-semibold">
+                      <td colSpan={2}>{s.label}</td>
+                    </tr>,
+                    ...rowsOf(c).map((n) => (
+                      <tr key={n.code}>
+                        <td>
+                          <span className="text-gray-600">{n.code}</span> {n.name}
+                        </td>
+                        <td className="text-right">{money(closing(n))}</td>
+                      </tr>
+                    )),
+                    c === "3" ? (
+                      <tr key="result">
+                        <td>Utilidad (pérdida) del ejercicio</td>
+                        <td className="text-right">{money(result)}</td>
+                      </tr>
+                    ) : null,
+                    <tr key={`${c}-t`} className="font-semibold">
+                      <td>Total {s.label.toLowerCase()}</td>
+                      <td className="text-right">{money(totals[c as "1" | "2" | "3"])}</td>
+                    </tr>,
+                  ];
+                })}
+                {col.length === 2 && (
                   <tr className="font-semibold">
-                    <td>Total {s}</td>
-                    <td className="text-right">{money.format(s === "activo" ? bal.activo : s === "pasivo" ? bal.pasivo : bal.patrimonio)}</td>
+                    <td>Total pasivo y patrimonio</td>
+                    <td className="text-right">{money(totals["2"] + totals["3"])}</td>
                   </tr>
-                </tbody>
-              </table>
-            </div>
+                )}
+              </tbody>
+            </table>
           ))}
         </div>
-        <p className={bal.cuadra ? "text-green-700" : "text-red-700"}>
-          Activo {money.format(bal.activo)} = Pasivo más patrimonio {money.format(bal.pasivo + bal.patrimonio)}
-          {bal.cuadra ? " · cuadra" : " · no cuadra: revisa los asientos"}
-        </p>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl">Estado de resultados</h2>
-        <div className="sc-card">
-          <table className="w-full text-sm">
-            <tbody>
-              {income.filter((r) => r.section === "ingresos").map((r) => (
-                <tr key={`i-${r.code}`}>
-                  <td>{r.code} {r.name}</td>
-                  <td className="text-right">{money.format(Number(r.amount))}</td>
-                </tr>
-              ))}
-              <tr className="font-semibold">
-                <td>Total ingresos</td>
-                <td className="text-right">{money.format(res.ingresos)}</td>
-              </tr>
-              {income.filter((r) => r.section === "costos").map((r) => (
-                <tr key={`c-${r.code}`}>
-                  <td>{r.code} {r.name}</td>
-                  <td className="text-right">{money.format(Number(r.amount))}</td>
-                </tr>
-              ))}
-              <tr className="font-semibold">
-                <td>Total costos</td>
-                <td className="text-right">{money.format(res.costos)}</td>
-              </tr>
-              {income.filter((r) => r.section === "gastos").map((r) => (
-                <tr key={`g-${r.code}`}>
-                  <td>{r.code} {r.name}</td>
-                  <td className="text-right">{money.format(Number(r.amount))}</td>
-                </tr>
-              ))}
-              <tr className="font-semibold">
-                <td>Total gastos</td>
-                <td className="text-right">{money.format(res.gastos)}</td>
-              </tr>
-              <tr className="text-base font-semibold">
-                <td>Utilidad (pérdida) del periodo</td>
-                <td className={`text-right ${res.utilidad >= 0 ? "text-green-700" : "text-red-700"}`}>
-                  {money.format(res.utilidad)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <section className="sc-card">
+        <h2 className="sc-h2">
+          Estado de resultados · del {shortDate(from)} al {shortDate(to)}
+        </h2>
+        <table className="mt-3 w-full text-sm">
+          <tbody>
+            {pnl.map((b) => [
+              ...b.lines.flatMap((l) => [
+                <tr key={l.line.key} className="font-medium">
+                  <td>{l.line.sign > 0 ? l.line.label : `Menos: ${l.line.label.toLowerCase()}`}</td>
+                  <td className="text-right">{money(l.amount)}</td>
+                </tr>,
+                ...l.detail.map((n) => (
+                  <tr key={`${l.line.key}-${n.code}`} className="text-gray-600">
+                    <td style={{ paddingLeft: 26 }}>
+                      {n.code} {n.name}
+                    </td>
+                    <td className="text-right">{money(n.d)}</td>
+                  </tr>
+                )),
+              ]),
+              <tr key={b.label} className="font-semibold">
+                <td>= {b.label}</td>
+                <td className={`text-right ${b.total < 0 ? "text-red-700" : ""}`}>{money(b.total)}</td>
+              </tr>,
+            ])}
+          </tbody>
+        </table>
       </section>
     </main>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import {
@@ -26,11 +27,18 @@ export type Product = {
   withholding: Withholding;
   income_account: string;
   is_active: boolean;
+  track_stock: boolean;
+  min_stock: number;
+  inventory_items?: { quantity: number; avg_cost: number } | { quantity: number; avg_cost: number }[] | null;
 };
 
-type Form = { kind: Product["kind"]; name: string; code: string; unit: string; price: string; vat: VatCode; withholding: Withholding; income_account: string; is_active: boolean };
+type Form = { kind: Product["kind"]; name: string; code: string; unit: string; price: string; vat: VatCode; withholding: Withholding; income_account: string; is_active: boolean; track_stock: boolean; min_stock: string };
+const stockOf = (p: Product) => {
+  const it = Array.isArray(p.inventory_items) ? p.inventory_items[0] : p.inventory_items;
+  return { qty: Number(it?.quantity ?? 0), avg: Number(it?.avg_cost ?? 0) };
+};
 
-const EMPTY: Form = { kind: "producto", name: "", code: "", unit: "Unidad", price: "", vat: "19", withholding: "compras", income_account: "4135", is_active: true };
+const EMPTY: Form = { kind: "producto", name: "", code: "", unit: "Unidad", price: "", vat: "19", withholding: "compras", income_account: "4135", is_active: true, track_stock: true, min_stock: "" };
 const UNITS = ["Unidad", "Caja", "Paquete", "Docena", "Kilo", "Litro", "Metro", "Galón", "Hora", "Servicio"];
 
 export default function ProductosClient({ companyId }: { companyId: string }) {
@@ -49,7 +57,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
     const supabase = createSupabaseBrowserClient();
     const { data: userData } = await supabase.auth.getUser();
     const [prod, mem] = await Promise.all([
-      supabase.from("products").select("*").eq("company_id", companyId).order("name"),
+      supabase.from("products").select("*, inventory_items(quantity, avg_cost)").eq("company_id", companyId).order("name"),
       supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
     ]);
     return { prod, role: (mem.data?.role as string | undefined) ?? null };
@@ -60,7 +68,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
       setError(res.prod.error.message);
       return;
     }
-    setProducts(((res.prod.data as Product[]) ?? []).map((p) => ({ ...p, price: Number(p.price) })));
+    setProducts(((res.prod.data as Product[]) ?? []).map((p) => ({ ...p, price: Number(p.price), min_stock: Number(p.min_stock ?? 0) })));
     setCanWrite(res.role === "owner" || res.role === "accountant");
     setLoaded(true);
   }
@@ -96,6 +104,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
     setForm((f) => ({
       ...f,
       kind,
+      track_stock: kind === "servicio" ? false : f.track_stock,
       withholding: kind === "servicio" ? (f.withholding === "compras" ? "servicios" : f.withholding) : f.withholding === "servicios" ? "compras" : f.withholding,
       income_account: kind === "servicio" && f.income_account === "4135" ? "4155" : kind === "producto" && f.income_account === "4155" ? "4135" : f.income_account,
       unit: kind === "servicio" && f.unit === "Unidad" ? "Servicio" : kind === "producto" && f.unit === "Servicio" ? "Unidad" : f.unit,
@@ -120,6 +129,8 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
       withholding: p.withholding,
       income_account: p.income_account,
       is_active: p.is_active,
+      track_stock: p.track_stock,
+      min_stock: p.min_stock ? String(p.min_stock) : "",
     });
     setEditing(p.id);
     setError(null);
@@ -143,6 +154,8 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
       withholding: form.withholding,
       income_account: form.income_account,
       is_active: form.is_active,
+      track_stock: form.kind === "producto" && form.track_stock,
+      min_stock: Math.max(0, Number(form.min_stock.replace(",", ".")) || 0),
     };
     const supabase = createSupabaseBrowserClient();
     const res = editing === "new" ? await supabase.from("products").insert(row) : await supabase.from("products").update(row).eq("id", editing!);
@@ -161,7 +174,13 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
     if (!window.confirm(`¿Eliminar «${form.name}»? Las facturas que ya lo usan no cambian.`)) return;
     const supabase = createSupabaseBrowserClient();
     const { error: delError } = await supabase.from("products").delete().eq("id", editing);
-    if (delError) return setError(delError.message);
+    if (delError) {
+      return setError(
+        delError.code === "23503"
+          ? "Este producto ya tiene compras o movimientos de inventario: en vez de eliminarlo, desmarca «Disponible para facturar»."
+          : delError.message,
+      );
+    }
     setStatus("Producto eliminado.");
     setEditing(null);
     apply(await fetchAll());
@@ -176,6 +195,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
             <th className="text-left">Tipo</th>
             <th className="text-right">Precio sin IVA</th>
             <th className="text-right">IVA</th>
+            <th className="text-right">Inventario</th>
             <th className="text-left">Cuenta de ingreso</th>
           </tr>
         </thead>
@@ -198,12 +218,21 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
               <td>{p.kind === "servicio" ? "Servicio" : "Producto"}</td>
               <td className="text-right">{money(p.price)}</td>
               <td className="text-right">{vatLabel(p.vat)}</td>
+              <td className="text-right">
+                {p.track_stock ? (
+                  <Link href={`/companies/${companyId}/inventario/${p.id}`} className={`sc-cell-link${p.min_stock > 0 && stockOf(p).qty <= p.min_stock ? " is-warn" : ""}`}>
+                    {stockOf(p).qty.toLocaleString("es-CO")} {p.unit.toLowerCase()}
+                  </Link>
+                ) : (
+                  <span className="text-gray-600">—</span>
+                )}
+              </td>
               <td>{p.income_account}</td>
             </tr>
           ))}
           {visible.length === 0 && (
             <tr>
-              <td colSpan={5} className="text-gray-600">
+              <td colSpan={6} className="text-gray-600">
                 No hay productos con ese filtro.
               </td>
             </tr>
@@ -293,6 +322,24 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
             ))}
           </select>
         </label>
+        {form.kind === "producto" && (
+          <>
+            <label className="sc-chip w-fit sm:col-span-2">
+              <input type="checkbox" checked={form.track_stock} onChange={(e) => set("track_stock", e.target.checked)} />
+              Controlar inventario (kardex y costo promedio)
+              <InfoTip>Cada compra suma unidades al costo y cada venta las descuenta al costo promedio; la app registra el costo de ventas sola. Desmárcalo para productos que no guardas en bodega.</InfoTip>
+            </label>
+            {form.track_stock && (
+              <label className="sc-form-field">
+                <span>
+                  Mínimo en bodega (opcional)
+                  <InfoTip>Cuando las existencias lleguen a este número, la app te avisa que debes reponer.</InfoTip>
+                </span>
+                <input className="sc-input" inputMode="decimal" value={form.min_stock} onChange={(e) => set("min_stock", e.target.value)} placeholder="0" />
+              </label>
+            )}
+          </>
+        )}
         <label className="sc-chip w-fit sm:col-span-2">
           <input type="checkbox" checked={form.is_active} onChange={(e) => set("is_active", e.target.checked)} />
           Disponible para facturar

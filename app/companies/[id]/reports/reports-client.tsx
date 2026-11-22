@@ -1,200 +1,269 @@
 "use client";
 
+// Balance de prueba por periodo (saldo anterior, débitos, créditos y saldo final, por niveles del PUC) y libro mayor de cada cuenta.
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import { money } from "@/lib/format";
+import { todayBogota } from "@/lib/payroll/dates";
+import { addDays, shortDate } from "@/lib/ventas/calc";
+import { closing, debitClass, LEVELS, missingNames, natural, opening, rollup, type Node, type TbRow } from "@/lib/reports";
+import { downloadXlsx, fileName } from "@/lib/xlsx";
+import { PanelHead } from "@/components/panel";
+import { Icon } from "@/components/icons";
+import InfoTip from "@/components/info-tip";
 import EmptyState from "@/components/empty-state";
 
-type TrialRow = {
-  account_id: string;
-  code: string;
-  name: string;
-  nature: "debit" | "credit";
-  total_debit: number;
-  total_credit: number;
-  balance: number;
-};
-
-type LedgerRow = {
-  entry_id: string;
-  entry_date: string;
-  description: string;
-  debit: number;
-  credit: number;
-  running_balance: number;
-};
-
-const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP" });
-const toCents = (n: number) => Math.round(Number(n) * 100);
+type LedgerRow = { entry_id: string; entry_date: string; description: string; debit: number; credit: number };
+const LEVEL_PAD = [0, 14, 28, 42, 56];
 
 export default function ReportsClient({ companyId }: { companyId: string }) {
-  const router = useRouter();
-
-  const [dateTo, setDateTo] = useState("");
-  const [trial, setTrial] = useState<TrialRow[]>([]);
-  const [selectedAccount, setSelectedAccount] = useState<TrialRow | null>(null);
+  const today = todayBogota();
+  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(today);
+  const [level, setLevel] = useState(6);
+  const [company, setCompany] = useState({ name: "", nit: "" });
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [selected, setSelected] = useState<Node | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  // Solo cuentas con movimiento o saldo, para que el balance sea legible
-  const visibleRows = useMemo(
-    () => trial.filter((r) => toCents(r.total_debit) !== 0 || toCents(r.total_credit) !== 0),
-    [trial],
-  );
-
-  const totals = useMemo(() => {
-    const debit = trial.reduce((s, r) => s + toCents(r.total_debit), 0);
-    const credit = trial.reduce((s, r) => s + toCents(r.total_credit), 0);
-    return { debit, credit, balanced: debit === credit };
-  }, [trial]);
-
-  async function loadTrialBalance(until: string) {
-    setLoading(true);
-    setError(null);
-    const supabase = createSupabaseBrowserClient();
-    const { data, error: rpcError } = await supabase.rpc("trial_balance", {
-      p_company_id: companyId,
-      p_date_to: until || null,
-    });
-    setLoading(false);
-    if (rpcError) {
-      setError(`No se pudo calcular el balance: ${rpcError.message}`);
-      return;
-    }
-    setTrial((data as TrialRow[]) ?? []);
-  }
-
-  async function openLedger(row: TrialRow) {
-    setSelectedAccount(row);
-    setError(null);
-    const supabase = createSupabaseBrowserClient();
-    const { data, error: rpcError } = await supabase.rpc("account_ledger", {
-      p_company_id: companyId,
-      p_account_id: row.account_id,
-    });
-    if (rpcError) {
-      setError(`No se pudo cargar el mayor: ${rpcError.message}`);
-      return;
-    }
-    setLedger((data as LedgerRow[]) ?? []);
-  }
 
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) {
-        router.replace("/login");
-        return;
-      }
-      loadTrialBalance("");
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, router]);
+    if (!to || (from && from > to)) return;
+    let active = true;
+    (async () => {
+      const supabase = createSupabaseBrowserClient();
+      const [tbTo, tbBefore, comp] = await Promise.all([
+        supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: to }),
+        from ? supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: addDays(from, -1) }) : Promise.resolve({ data: null, error: null }),
+        supabase.from("companies").select("name, nit").eq("id", companyId).maybeSingle(),
+      ]);
+      const rows = (tbTo.data as TbRow[] | null) ?? [];
+      const need = missingNames(rows, {});
+      const tpl = need.length ? await supabase.from("puc_template").select("code, name").in("code", need) : { data: [] };
+      if (!active) return;
+      const names = Object.fromEntries(((tpl.data as { code: string; name: string }[] | null) ?? []).map((t) => [t.code, t.name]));
+      setNodes(rollup(rows, (tbBefore.data as TbRow[] | null) ?? null, names));
+      setCompany({ name: (comp.data?.name as string | undefined) ?? "", nit: (comp.data?.nit as string | undefined) ?? "" });
+      setError(tbTo.error?.message ?? tbBefore.error?.message ?? null);
+      setLoaded(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [companyId, from, to]);
+
+  useEffect(() => {
+    if (!selected?.accountId) return;
+    let active = true;
+    createSupabaseBrowserClient()
+      .rpc("account_ledger", { p_company_id: companyId, p_account_id: selected.accountId })
+      .then(({ data, error: e }) => {
+        if (!active) return;
+        if (e) setError(e.message);
+        setLedger(((data as LedgerRow[] | null) ?? []).map((l) => ({ ...l, debit: Number(l.debit), credit: Number(l.credit) })));
+      });
+    return () => {
+      active = false;
+    };
+  }, [companyId, selected]);
+
+  const visible = nodes.filter((n) => n.level <= level);
+  const roots = nodes.filter((n) => n.level === 1);
+  const totalD = roots.reduce((s, n) => s + n.d, 0);
+  const totalC = roots.reduce((s, n) => s + n.c, 0);
+  const balanced = Math.abs(totalD - totalC) < 0.5;
+
+  // Libro mayor de la cuenta elegida dentro del periodo
+  const book = useMemo(() => {
+    if (!selected) return null;
+    const sign = debitClass(selected.code) ? 1 : -1;
+    const before = ledger.filter((l) => from && l.entry_date < from);
+    let bal = natural(selected.code, before.reduce((s, l) => s + l.debit, 0), before.reduce((s, l) => s + l.credit, 0));
+    const start = bal;
+    const rows = ledger
+      .filter((l) => (!from || l.entry_date >= from) && l.entry_date <= to)
+      .map((l) => {
+        bal = Math.round((bal + sign * (l.debit - l.credit)) * 100) / 100;
+        return { ...l, balance: bal };
+      });
+    return { start, rows, end: bal, d: rows.reduce((s, l) => s + l.debit, 0), c: rows.reduce((s, l) => s + l.credit, 0) };
+  }, [selected, ledger, from, to]);
+
+  function exportar() {
+    const head = (title: string) => [[title], [`${company.name} · NIT ${company.nit}`], [`Del ${from || "inicio"} al ${to}`], []];
+    const tb = [
+      ...head("Balance de prueba"),
+      ["Código", "Cuenta", "Nivel", "Saldo anterior", "Débitos", "Créditos", "Saldo final"],
+      ...visible.map((n) => [n.code, n.name, LEVELS.find((l) => l.len === n.level)?.label ?? "", opening(n), n.d, n.c, closing(n)]),
+      ["", "Totales", "", "", totalD, totalC, balanced ? "Cuadra" : "No cuadra"],
+    ];
+    const sheets = [{ name: "Balance de prueba", rows: tb, freeze: 5, boldRows: [0, 4, tb.length - 1, ...visible.map((n, i) => (n.level === 1 ? i + 5 : -1)).filter((i) => i > 0)] }];
+    if (selected && book) {
+      const lm = [
+        ...head(`Libro mayor ${selected.code} ${selected.name}`),
+        ["Fecha", "Descripción", "Débito", "Crédito", "Saldo"],
+        ["", "Saldo anterior", "", "", book.start],
+        ...book.rows.map((l) => [l.entry_date, l.description, l.debit || "", l.credit || "", l.balance]),
+        ["", "Totales y saldo final", book.d, book.c, book.end],
+      ];
+      sheets.push({ name: "Libro mayor", rows: lm, freeze: 5, boldRows: [0, 4, lm.length - 1] });
+    }
+    downloadXlsx(fileName("Balance de prueba", company.name, to), sheets);
+  }
 
   return (
-    <main className="sc-page gap-8">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Balance de prueba</h1>
-        <Link href={`/companies/${companyId}/entries`} className="sc-btn">
-          Asientos
-        </Link>
-      </header>
+    <main className="sc-page sc-page-wide">
+      <PanelHead
+        title="Balance de prueba y libro mayor"
+        subtitle={`${company.name}${company.nit ? ` · NIT ${company.nit}` : ""} · ${from ? `del ${shortDate(from)}` : "desde el inicio"} al ${shortDate(to)}`}
+        actions={
+          <>
+            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded || nodes.length === 0}>
+              <Icon name="down" size={18} />
+              Exportar a Excel
+            </button>
+            <button type="button" className="sc-btn" onClick={() => window.print()}>
+              Imprimir o PDF
+            </button>
+          </>
+        }
+      />
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1">
-            Saldos hasta (opcional)
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="sc-input"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => loadTrialBalance(dateTo)}
-            disabled={loading}
-            className="sc-btn-primary"
-          >
-            {loading ? "Calculando..." : "Calcular"}
-          </button>
-        </div>
+      <section className="sc-card sc-noprint flex flex-wrap items-end gap-3">
+        <label className="sc-form-field">
+          Desde
+          <input className="sc-input" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="sc-form-field">
+          Hasta
+          <input className="sc-input" type="date" value={to} onChange={(e) => setTo(e.target.value || today)} />
+        </label>
+        <label className="sc-form-field">
+          Mostrar hasta el nivel
+          <select className="sc-input" value={level} onChange={(e) => setLevel(Number(e.target.value))}>
+            {LEVELS.map((l) => (
+              <option key={l.len} value={l.len}>
+                {l.label} ({l.len === 8 ? "8+" : l.len} dígito{l.len > 1 ? "s" : ""})
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className={`sc-chip ml-auto ${balanced ? "text-emerald-700" : "text-red-700"}`}>
+          <Icon name={balanced ? "check-circle" : "warn"} size={18} />
+          {balanced ? "Cuadra: débitos = créditos" : `No cuadra: diferencia ${money(totalD - totalC)}`}
+        </span>
+      </section>
+      {error && <p className="sc-alert" data-tone="warn">{error}</p>}
 
-        {visibleRows.length === 0 && !loading ? (
-          <EmptyState title="Aún no hay asientos contabilizados">El balance de prueba y el libro mayor aparecen cuando contabilices movimientos.</EmptyState>
-        ) : (
+      {loaded && nodes.length === 0 ? (
+        <EmptyState title="Sin movimientos en este periodo">El balance de prueba aparece cuando contabilices movimientos.</EmptyState>
+      ) : (
+        <section className="sc-card sc-table-box p-0">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b text-left">
-                <th className="py-2">Cuenta</th>
-                <th className="py-2 text-right">Débitos</th>
-                <th className="py-2 text-right">Créditos</th>
-                <th className="py-2 text-right">Saldo</th>
+              <tr>
+                <th className="text-left">Código</th>
+                <th className="text-left">Cuenta</th>
+                <th className="text-right">
+                  Saldo anterior
+                  <InfoTip>
+                    Saldos según la naturaleza de la clase: activos, costos y gastos = débitos − créditos; pasivos, patrimonio e ingresos = créditos −
+                    débitos. Un saldo negativo es contrario a la naturaleza (por ejemplo, el deterioro de cartera).
+                  </InfoTip>
+                </th>
+                <th className="text-right">Débitos</th>
+                <th className="text-right">Créditos</th>
+                <th className="text-right">Saldo final</th>
               </tr>
             </thead>
             <tbody>
-              {visibleRows.map((r) => (
-                <tr
-                  key={r.account_id}
-                  onClick={() => openLedger(r)}
-                  className="cursor-pointer border-b hover:bg-gray-100 hover:text-black"
-                >
-                  <td className="py-2">
-                    {r.code} {r.name}
+              {visible.map((n) => (
+                <tr key={n.code} className={`${n.level === 1 ? "font-semibold" : n.level === 2 ? "font-medium" : ""} ${selected?.code === n.code ? "is-selected" : ""}`}>
+                  <td>{n.code}</td>
+                  <td style={{ paddingLeft: LEVEL_PAD[LEVELS.findIndex((l) => l.len === n.level)] + 12 }}>
+                    {n.accountId && n.d + n.c + n.prevD + n.prevC !== 0 ? (
+                      <button type="button" className="sc-cell-link text-left" onClick={() => { setLedger([]); setSelected(n); }} title="Ver libro mayor">
+                        {n.name}
+                      </button>
+                    ) : (
+                      n.name
+                    )}
                   </td>
-                  <td className="py-2 text-right">{money.format(r.total_debit)}</td>
-                  <td className="py-2 text-right">{money.format(r.total_credit)}</td>
-                  <td className="py-2 text-right">{money.format(r.balance)}</td>
+                  <td className="text-right">{money(opening(n))}</td>
+                  <td className="text-right">{n.d ? money(n.d) : ""}</td>
+                  <td className="text-right">{n.c ? money(n.c) : ""}</td>
+                  <td className="text-right">{money(closing(n))}</td>
                 </tr>
               ))}
-              <tr className="font-medium">
-                <td className="py-2">Totales</td>
-                <td className="py-2 text-right">{money.format(totals.debit / 100)}</td>
-                <td className="py-2 text-right">{money.format(totals.credit / 100)}</td>
-                <td className={`py-2 text-right ${totals.balanced ? "text-green-700" : "text-red-700"}`}>
-                  {totals.balanced ? "Cuadra" : "No cuadra"}
-                </td>
+              <tr className="font-semibold">
+                <td />
+                <td>Totales del periodo</td>
+                <td />
+                <td className="text-right">{money(totalD)}</td>
+                <td className="text-right">{money(totalC)}</td>
+                <td />
               </tr>
             </tbody>
           </table>
-        )}
-        {error && <p className="text-red-700">{error}</p>}
-      </section>
+        </section>
+      )}
 
-      {selectedAccount && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">
-            Libro mayor: {selectedAccount.code} {selectedAccount.name}
-          </h2>
-          {ledger.length === 0 ? (
-            <p className="text-gray-600">Sin movimientos contabilizados.</p>
-          ) : (
+      {selected && book && (
+        <section className="sc-card">
+          <div className="sc-head-row">
+            <h2 className="sc-h2">
+              Libro mayor · {selected.code} {selected.name}
+            </h2>
+            <button type="button" className="sc-link-btn sc-noprint" onClick={() => setSelected(null)}>
+              Cerrar
+            </button>
+          </div>
+          <div className="sc-table-box mt-2">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b text-left">
-                  <th className="py-2">Fecha</th>
-                  <th className="py-2">Descripción</th>
-                  <th className="py-2 text-right">Débito</th>
-                  <th className="py-2 text-right">Crédito</th>
-                  <th className="py-2 text-right">Saldo</th>
+                <tr>
+                  <th className="text-left">Fecha</th>
+                  <th className="text-left">Descripción</th>
+                  <th className="text-right">Débito</th>
+                  <th className="text-right">Crédito</th>
+                  <th className="text-right">Saldo</th>
                 </tr>
               </thead>
               <tbody>
-                {ledger.map((l, i) => (
-                  <tr key={`${l.entry_id}-${i}`} className="border-b">
-                    <td className="py-2">{l.entry_date}</td>
-                    <td className="py-2">{l.description}</td>
-                    <td className="py-2 text-right">{l.debit > 0 ? money.format(l.debit) : ""}</td>
-                    <td className="py-2 text-right">{l.credit > 0 ? money.format(l.credit) : ""}</td>
-                    <td className="py-2 text-right">{money.format(l.running_balance)}</td>
+                <tr className="text-gray-600">
+                  <td>{from ? shortDate(addDays(from, -1)) : ""}</td>
+                  <td>Saldo anterior</td>
+                  <td />
+                  <td />
+                  <td className="text-right">{money(book.start)}</td>
+                </tr>
+                {book.rows.map((l, i) => (
+                  <tr key={`${l.entry_id}-${i}`}>
+                    <td>{shortDate(l.entry_date)}</td>
+                    <td>{l.description}</td>
+                    <td className="text-right">{l.debit ? money(l.debit) : ""}</td>
+                    <td className="text-right">{l.credit ? money(l.credit) : ""}</td>
+                    <td className="text-right">{money(l.balance)}</td>
                   </tr>
                 ))}
+                {book.rows.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-gray-600">
+                      Sin movimientos en el periodo.
+                    </td>
+                  </tr>
+                )}
+                <tr className="font-semibold">
+                  <td />
+                  <td>Totales y saldo final</td>
+                  <td className="text-right">{money(book.d)}</td>
+                  <td className="text-right">{money(book.c)}</td>
+                  <td className="text-right">{money(book.end)}</td>
+                </tr>
               </tbody>
             </table>
-          )}
+          </div>
         </section>
       )}
     </main>

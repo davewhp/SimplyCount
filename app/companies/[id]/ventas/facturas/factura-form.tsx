@@ -98,7 +98,7 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
     const { data: userData } = await supabase.auth.getUser();
     const [cus, prod, tr, inv, last, mem, cur, curLines] = await Promise.all([
       supabase.from("terceros").select("*").eq("company_id", companyId).eq("is_customer", true).order("name"),
-      supabase.from("products").select("*").eq("company_id", companyId).eq("is_active", true).order("name"),
+      supabase.from("products").select("*, inventory_items(quantity, avg_cost)").eq("company_id", companyId).eq("is_active", true).order("name"),
       supabase.from("treasury_accounts").select("id, name, kind").eq("company_id", companyId).eq("is_active", true).order("name"),
       supabase.from("sales_invoices").select("tercero_id, net_total, paid").eq("company_id", companyId).eq("status", "posted"),
       supabase.from("sales_invoices").select("number").eq("company_id", companyId).neq("status", "voided").order("created_at", { ascending: false }).limit(1),
@@ -486,6 +486,7 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
                           <select className="sc-input w-full" aria-label={`Producto, línea ${i + 1}`} value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
                             {productOptions}
                           </select>
+                          <StockHint product={products.find((x) => x.id === l.productId)} quantity={toNumber(l.quantity)} />
                           {!l.productId && (
                             <span className="mt-1 flex gap-1">
                               <input className="sc-input" placeholder="Descripción" aria-label={`Descripción, línea ${i + 1}`} value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
@@ -715,6 +716,18 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
         </span>
       </section>
     </main>
+  );
+}
+
+// Cuánto hay en inventario del producto (y aviso si la factura pide más)
+function StockHint({ product, quantity }: { product: Product | undefined; quantity: number }) {
+  if (!product?.track_stock) return null;
+  const it = Array.isArray(product.inventory_items) ? product.inventory_items[0] : product.inventory_items;
+  const qty = Number(it?.quantity ?? 0);
+  return (
+    <small className={`mt-1 block ${quantity > qty ? "text-red-700" : "text-gray-600"}`}>
+      {quantity > qty ? `Solo tienes ${qty.toLocaleString("es-CO")} en inventario: registra la compra antes de contabilizar` : `En inventario: ${qty.toLocaleString("es-CO")}`}
+    </small>
   );
 }
 

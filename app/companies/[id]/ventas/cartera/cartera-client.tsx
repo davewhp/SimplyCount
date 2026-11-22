@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
 import { AGING_RAMP, RankedBars } from "@/components/charts";
+import { downloadXlsx, fileName } from "@/lib/xlsx";
 import { DateChip, EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
@@ -147,6 +148,28 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
       href: `${base}/cobros/nuevo?cliente=${i.tercero_id}&factura=${i.id}`,
       action: "Cobrar",
     }));
+  function exportar() {
+    const all = [...byClient.entries()].map(([id, b]) => ({ id, b, total: b.reduce((s, v) => s + v, 0), t: terceros[id] })).sort((a, b) => b.total - a.total);
+    const imp = (id: string) => impairmentByClient[id] ?? 0;
+    downloadXlsx(fileName("Cartera", today), [
+      {
+        name: "Por cliente",
+        rows: [
+          ["Cliente", "Documento", ...AGING_BUCKETS, "Total", "Deterioro"],
+          ...all.map((r) => [r.t?.name ?? "", r.t?.doc_number ?? "", ...r.b, r.total, imp(r.id)]),
+          ["Total", "", ...buckets, total, all.reduce((s, r) => s + imp(r.id), 0)],
+        ],
+        boldRows: [0, all.length + 1],
+      },
+      {
+        name: "Facturas",
+        rows: [
+          ["Factura", "Cliente", "Emisión", "Vence", "Días de vencida", "Saldo"],
+          ...[...open].sort((a, b) => a.due_date.localeCompare(b.due_date)).map((i) => [i.number, terceros[i.tercero_id]?.name ?? "", i.issue_date, i.due_date, Math.max(0, daysBetween(i.due_date, today)), i.balance]),
+        ],
+      },
+    ]);
+  }
   const pct = (v: number) => (total ? `${((v / total) * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 })} % de la cartera` : "—");
 
   return (
@@ -157,6 +180,10 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
         actions={
           <>
             <DateChip>Al {shortDate(today)}</DateChip>
+            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded || open.length === 0}>
+              <Icon name="down" size={18} />
+              Exportar a Excel
+            </button>
             <Link href={`${base}/cartera/deterioro`} className="sc-btn">
               <Icon name="pie" size={18} />
               Deterioro de cartera

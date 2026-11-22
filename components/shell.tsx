@@ -22,16 +22,20 @@ function companyItems(companyId: string): NavItem[] {
   const base = `/companies/${companyId}`;
   return [
     { label: "Inicio", path: base, icon: "home" },
-    { group: "Operación" },
+    { group: "Tu negocio" },
     { label: "Ventas", path: `${base}/ventas`, icon: "cart" },
-    { label: "Terceros", path: `${base}/terceros`, icon: "contacts" },
-    { label: "Productos y servicios", path: `${base}/productos`, icon: "box" },
+    { label: "Compras y gastos", path: `${base}/compras`, icon: "file" },
+    { label: "Inventario", path: `${base}/inventario`, icon: "box" },
     { label: "Tesorería", path: `${base}/treasury`, icon: "bank" },
     { label: "Nómina", path: `${base}/nomina`, icon: "briefcase" },
+    { label: "Terceros", path: `${base}/terceros`, icon: "contacts" },
+    { label: "Productos y servicios", path: `${base}/productos`, icon: "bars" },
     { group: "Contabilidad" },
+    { label: "Impuestos", path: `${base}/impuestos`, icon: "scale" },
+    { label: "Cierre de mes", path: `${base}/cierre`, icon: "calendar" },
     { label: "Asientos", path: `${base}/entries`, icon: "book" },
-    { label: "Balance de prueba y mayor", path: `${base}/reports`, icon: "scale" },
-    { label: "Estados financieros", path: `${base}/estados`, icon: "pie" },
+    { label: "Balance de prueba y mayor", path: `${base}/reports`, icon: "pie" },
+    { label: "Estados financieros", path: `${base}/estados`, icon: "trend" },
     { label: "Conciliación bancaria", path: `${base}/conciliacion`, icon: "swap" },
     { label: "Saldos iniciales", path: `${base}/saldos-iniciales`, icon: "flag" },
     { group: "Empresa" },
@@ -60,6 +64,26 @@ function moduleTabs(companyId: string | undefined, pathname: string): { label: s
       ],
     };
   }
+  if (pathname.startsWith(`${base}/compras`)) {
+    return {
+      label: "Compras",
+      tabs: [
+        { label: "Inicio", href: `${base}/compras`, icon: "home", exact: true },
+        { label: "Facturas de proveedor", href: `${base}/compras/facturas`, icon: "file" },
+        { label: "Pagos", href: `${base}/compras/pagos`, icon: "coins" },
+      ],
+    };
+  }
+  if (pathname.startsWith(`${base}/inventario`)) {
+    return {
+      label: "Inventario",
+      tabs: [
+        { label: "Existencias", href: `${base}/inventario`, icon: "box", exact: true },
+        { label: "Ajuste por conteo", href: `${base}/inventario/ajuste`, icon: "sliders" },
+        { label: "Inventario inicial", href: `${base}/inventario/inicial`, icon: "flag" },
+      ],
+    };
+  }
   if (pathname.startsWith(`${base}/nomina`)) {
     return {
       label: "Nómina",
@@ -80,16 +104,22 @@ const SECTION_ICONS: [string, IconName][] = [
   ["/ventas/cobros", "coins"],
   ["/ventas/cartera", "clock"],
   ["/ventas", "trend"],
+  ["/compras/facturas", "file"],
+  ["/compras/pagos", "coins"],
+  ["/compras", "file"],
+  ["/inventario", "box"],
+  ["/impuestos", "scale"],
+  ["/cierre", "calendar"],
   ["/terceros", "contacts"],
-  ["/productos", "box"],
+  ["/productos", "bars"],
   ["/treasury", "bank"],
   ["/nomina/empleados", "people"],
   ["/nomina/liquidar", "play"],
   ["/nomina/configuracion", "sliders"],
   ["/nomina", "briefcase"],
   ["/entries", "book"],
-  ["/reports", "scale"],
-  ["/estados", "pie"],
+  ["/reports", "pie"],
+  ["/estados", "trend"],
   ["/conciliacion", "swap"],
   ["/saldos-iniciales", "flag"],
   ["/miembros", "people"],
@@ -325,10 +355,12 @@ export default function Shell({
       const supabase = createSupabaseBrowserClient();
       const base = `/companies/${companyId}`;
       const today = todayBogota();
-      const [compRes, draftsRes, dueRes] = await Promise.all([
+      const [compRes, draftsRes, dueRes, payRes, stockRes] = await Promise.all([
         supabase.from("companies").select("setup_completed").eq("id", companyId).maybeSingle(),
         supabase.from("journal_entries").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("status", "draft"),
         supabase.from("sales_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
+        supabase.from("purchase_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
+        supabase.from("products").select("id, min_stock, inventory_items(quantity)").eq("company_id", companyId).eq("track_stock", true).eq("is_active", true),
       ]);
       if (!active) return;
       const list: Pending[] = [];
@@ -343,6 +375,28 @@ export default function Shell({
           detail: `${money(due.reduce((a, b) => a + b, 0))} por cobrar`,
           href: `${base}/ventas/cartera`,
           tone: "warn",
+        });
+      }
+      const owe = (payRes.data ?? []).map((i) => Number(i.net_total) - Number(i.paid)).filter((v) => v > 0);
+      if (owe.length > 0) {
+        list.push({
+          key: "porpagar",
+          title: `${owe.length} factura${owe.length === 1 ? "" : "s"} de proveedor vencida${owe.length === 1 ? "" : "s"}`,
+          detail: `${money(owe.reduce((a, b) => a + b, 0))} por pagar`,
+          href: `${base}/compras`,
+          tone: "warn",
+        });
+      }
+      const low = ((stockRes.data ?? []) as { min_stock: number; inventory_items: { quantity: number } | { quantity: number }[] | null }[]).filter((p) => {
+        const it = Array.isArray(p.inventory_items) ? p.inventory_items[0] : p.inventory_items;
+        return Number(p.min_stock) > 0 && Number(it?.quantity ?? 0) <= Number(p.min_stock);
+      });
+      if (low.length > 0) {
+        list.push({
+          key: "stock",
+          title: `${low.length} producto${low.length === 1 ? "" : "s"} con poco inventario`,
+          detail: "Están en el mínimo o por debajo",
+          href: `${base}/inventario`,
         });
       }
       const drafts = draftsRes.count ?? 0;

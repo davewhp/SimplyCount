@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import { PLAN } from "@/lib/planes";
+import { money } from "@/lib/format";
 import EmptyState from "@/components/empty-state";
 
 type Company = { id: string; name: string; nit: string; setup_completed: boolean };
@@ -107,7 +109,7 @@ export default function DashboardPage() {
           </p>
           {quota.allowed < 3 && (
             <p className="text-sm text-gray-700">
-              Cada empresa adicional cuesta <strong>$50.000 COP</strong>, pago único. Máximo 3 empresas por cuenta. El
+              Cada empresa adicional cuesta <strong>{money(PLAN.extraCompany)} COP</strong>, pago único. Máximo {PLAN.maxCompanies} empresas por cuenta. El
               cobro en línea se activa próximamente.
             </p>
           )}

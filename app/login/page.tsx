@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import LogoMark from "@/components/logo";
@@ -122,13 +123,15 @@ export default function LoginPage() {
   return (
     <div className="sc-login">
       <header className="sc-login-brand">
-        <span className="sc-login-logo">
-          <LogoMark size={40} />
-        </span>
-        <div>
-          <span>SimplyCount</span>
-          <small>Contabilidad multiempresa</small>
-        </div>
+        <Link href="/" className="contents" aria-label="SimplyCount, ir a la página de inicio">
+          <span className="sc-login-logo">
+            <LogoMark size={40} />
+          </span>
+          <div>
+            <span>SimplyCount</span>
+            <small>Contabilidad multiempresa</small>
+          </div>
+        </Link>
       </header>
 
       <div className="sc-login-banner">

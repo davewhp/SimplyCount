@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { compactMoney, money } from "@/lib/format";
 import { paramsFor } from "@/lib/payroll/params";
+import { monthPeriod, vatPeriods } from "@/lib/compras/calc";
+import { addDays } from "@/lib/ventas/calc";
 import {
   formatPeriodShort,
   monthLabel,
@@ -39,8 +41,8 @@ export default function InicioClient({ companyId }: { companyId: string }) {
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const base = `/companies/${companyId}`;
-      const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes, dueRes] = await Promise.all([
-        supabase.from("companies").select("name, nit, setup_completed").eq("id", companyId).single(),
+      const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes, dueRes, apRes, stockRes, taxPaidRes] = await Promise.all([
+        supabase.from("companies").select("name, nit, setup_completed, vat_responsible, vat_period").eq("id", companyId).single(),
         supabase.rpc("monthly_results", { p_company_id: companyId, p_months: 6 }),
         supabase.from("treasury_accounts").select("id, name, kind, account_id").eq("company_id", companyId).eq("is_active", true),
         supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: today }),
@@ -56,6 +58,9 @@ export default function InicioClient({ companyId }: { companyId: string }) {
           .order("period_end", { ascending: false })
           .limit(1),
         supabase.from("sales_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
+        supabase.from("purchase_invoices").select("net_total, paid, due_date").eq("company_id", companyId).eq("status", "posted").lte("due_date", addDays(today, 7)),
+        supabase.from("products").select("name, min_stock, inventory_items(quantity)").eq("company_id", companyId).eq("track_stock", true).gt("min_stock", 0),
+        supabase.from("tax_payments").select("tax, period_start").eq("company_id", companyId).eq("status", "posted"),
       ]);
       if (!active) return;
       if (compRes.error) {
@@ -91,6 +96,60 @@ export default function InicioClient({ companyId }: { companyId: string }) {
           tone: "warn",
         });
       }
+      // Cuentas por pagar: vencidas y de los próximos 7 días
+      const ap = ((apRes.data ?? []) as { net_total: number; paid: number; due_date: string }[])
+        .map((i) => ({ due: i.due_date, open: Number(i.net_total) - Number(i.paid) }))
+        .filter((i) => i.open > 0);
+      const apLate = ap.filter((i) => i.due < today);
+      const apSoon = ap.filter((i) => i.due >= today);
+      if (apLate.length > 0) {
+        ev.push({
+          key: "ap-late",
+          when: "Vencido",
+          title: `${apLate.length} factura(s) de proveedor vencida(s)`,
+          detail: `${money(apLate.reduce((a, b) => a + b.open, 0))} por pagar`,
+          href: `${base}/compras`,
+          tone: "warn",
+        });
+      }
+      if (apSoon.length > 0) {
+        ev.push({ key: "ap-soon", when: "Próximos 7 días", title: `${apSoon.length} pago(s) a proveedores`, detail: `${money(apSoon.reduce((a, b) => a + b.open, 0))} por pagar`, href: `${base}/compras` });
+      }
+      // Inventario en el mínimo
+      const low = ((stockRes.data ?? []) as { name: string; min_stock: number; inventory_items: { quantity: number } | { quantity: number }[] | null }[]).filter((p0) => {
+        const it = Array.isArray(p0.inventory_items) ? p0.inventory_items[0] : p0.inventory_items;
+        return Number(it?.quantity ?? 0) <= Number(p0.min_stock);
+      });
+      if (low.length > 0) {
+        ev.push({
+          key: "stock",
+          when: "Reponer",
+          title: `${low.length} producto(s) con poco inventario`,
+          detail: low.length === 1 ? low[0].name : `${low[0].name} y ${low.length - 1} más`,
+          href: `${base}/inventario`,
+          tone: "warn",
+        });
+      }
+      // Impuestos del último periodo cerrado sin pago registrado
+      const cd = compRes.data as { vat_responsible?: boolean; vat_period?: "bimestral" | "cuatrimestral" };
+      const paidTax = new Set(((taxPaidRes.data ?? []) as { tax: string; period_start: string }[]).map((t) => `${t.tax}-${t.period_start}`));
+      const prevMonth = monthPeriod(addDays(`${today.slice(0, 7)}-01`, -1));
+      const y = Number(today.slice(0, 4));
+      const lastVat = [...vatPeriods(y - 1, cd.vat_period ?? "cuatrimestral"), ...vatPeriods(y, cd.vat_period ?? "cuatrimestral")].filter((x) => x.to < today).pop();
+      const asks = [
+        !paidTax.has(`retencion-${prevMonth.from}`) ? { ...prevMonth, tax: "retencion", label: `Retención en la fuente de ${prevMonth.label}` } : null,
+        cd.vat_responsible !== false && lastVat && !paidTax.has(`iva-${lastVat.from}`) ? { ...lastVat, tax: "iva", label: `IVA ${lastVat.label}` } : null,
+      ].filter((x) => x !== null);
+      const sums = await Promise.all(asks.map((t) => supabase.rpc("tax_summary", { p_company_id: companyId, p_tax: t.tax, p_from: t.from, p_to: t.to })));
+      if (!active) return;
+      asks.forEach((t, i) => {
+        const lines = ((sums[i].data ?? []) as { amount: number }[]).map((l) => Number(l.amount));
+        const amount = t.tax === "iva" ? lines.reduce((a, b) => a + b, 0) : lines.filter((v) => v > 0).reduce((a, b) => a + b, 0);
+        if (amount > 0) {
+          ev.push({ key: `tax-${t.tax}`, when: "Por declarar", title: t.label, detail: `${money(amount)} por pagar a la DIAN`, href: `${base}/impuestos`, tone: "warn" });
+        }
+      });
+
       const activeEmp = (empRes.data ?? []).filter((e) => e.hire_date <= today && (!e.termination_date || e.termination_date >= today)).length;
       if (activeEmp > 0) {
         const per = (setRes.data?.periodicity as Periodicity | undefined) ?? "mensual";
