@@ -278,6 +278,9 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   required
                 />
+                <div className="sc-login-forgot">
+                  <Link href="/restablecer">¿Olvidaste tu contraseña?</Link>
+                </div>
                 <button type="submit" disabled={loading || !canSubmit} className="sc-login-cta">
                   {loading ? "Procesando..." : "Iniciar sesión"}
                 </button>

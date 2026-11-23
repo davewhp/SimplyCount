@@ -1003,6 +1003,82 @@ form {
 .sc-login-link:hover {
   color: #2f3fc4;
 }
+/* Restablecer la contraseña */
+.sc-login-forgot {
+  display: flex;
+  justify-content: flex-end;
+}
+.sc-login-forgot a {
+  margin-top: 0.7rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--sc-indigo-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a.sc-login-cta {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+.sc-login-cta[data-ghost],
+.sc-login-cta[data-ghost]:not(:disabled) {
+  border: 1px solid var(--sc-line-2);
+  background: #ffffff;
+  color: var(--sc-indigo-text);
+  box-shadow: none;
+}
+.sc-login-cta[data-ghost]:not(:disabled):hover {
+  background: var(--sc-indigo-50);
+}
+.sc-login-cta[data-ghost]:disabled {
+  color: #8a93a8;
+}
+.sc-login-badge {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: var(--sc-indigo-50);
+  color: var(--sc-indigo);
+}
+.sc-login-badge[data-tone="ok"] {
+  background: var(--sc-mint-50);
+  color: var(--sc-mint-text);
+}
+.sc-login-badge[data-tone="warn"] {
+  background: var(--sc-coral-50);
+  color: var(--sc-coral-text);
+}
+.sc-pass-rules {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--sc-ink-2);
+}
+.sc-pass-rules li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sc-pass-rules li[data-ok] {
+  color: var(--sc-mint-text);
+}
+.sc-login-note {
+  margin: 1.1rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--sc-r);
+  background: #f5f7fc;
+  color: var(--sc-ink-2);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
 .sc-login-link-center {
   text-align: center;
   margin-left: auto;
