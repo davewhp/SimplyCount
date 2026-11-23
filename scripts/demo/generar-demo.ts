@@ -175,10 +175,22 @@ type Expense = { day: number; concept: string; tr: string; desc: string; range: 
 // Factura de un proveedor de servicios o gastos (se registra en Compras y se paga a su vencimiento)
 type Bill = { key: string; supplier: string; day: number; every?: number; category: string; desc: string; amount: [number, number]; withholding: PurchaseWithholding; vat: Vat; term: number };
 
+type TaxProfileSeed = {
+  ciiu: string;
+  address: string;
+  municipality_code: string;
+  municipality_name: string;
+  invoice_email: string;
+  phone: string;
+  vat_period: "bimestral" | "cuatrimestral";
+  rut: string[]; // casilla 53 del RUT
+};
+
 type Company = {
   key: string;
   name: string;
   nit: string;
+  profile: TaxProfileSeed;
   prefix: string;
   firstNumber: number;
   treasury: Treasury[];
@@ -211,6 +223,16 @@ const c1: Company = {
   key: "c1",
   name: "Comercializadora Caribe SAS",
   nit: "999000101",
+  profile: {
+    ciiu: "4690",
+    address: "Cra. 53 # 76-120 Bodega 2",
+    municipality_code: "08001",
+    municipality_name: "Barranquilla",
+    invoice_email: "contabilidad@caribe.example",
+    phone: "605 300 4400",
+    vat_period: "cuatrimestral",
+    rut: ["05", "07", "14", "42", "48", "52"],
+  },
   prefix: "FE",
   firstNumber: 1001,
   treasury: [
@@ -307,6 +329,16 @@ const c2: Company = {
   key: "c2",
   name: "Andina Servicios Digitales SAS",
   nit: "999000202",
+  profile: {
+    ciiu: "6201",
+    address: "Calle 93 # 13-45 Of. 502",
+    municipality_code: "11001",
+    municipality_name: "Bogotá D.C.",
+    invoice_email: "contabilidad@andinadigital.example",
+    phone: "601 300 2200",
+    vat_period: "cuatrimestral",
+    rut: ["05", "07", "42", "48", "52"],
+  },
   prefix: "SD",
   firstNumber: 301,
   treasury: [
@@ -683,6 +715,8 @@ function emitCompany(c: Company) {
   const opening = (k: string) => `__SALDO_${C}_${k}__`;
   note(`=== ${c.name} ===`);
   sql(`perform pg_temp.put(${q(C)}, public.create_company(${q(c.name)}, ${q(c.nit)}));`);
+  note("Perfil tributario: lo que dice el RUT (de ahí salen los impuestos y sus vencimientos)");
+  sql(`perform public.save_tax_profile(${id(C)}, ${q(JSON.stringify({ name: c.name, person_type: "juridica", ...c.profile }))}::jsonb);`);
   const accounts = c.treasury
     .map((t) => {
       const parts = [`'kind', ${q(t.kind)}`, `'name', ${q(t.name)}`, `'balance', ${opening(t.key)}`];

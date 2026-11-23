@@ -8,7 +8,7 @@ import { PLAN } from "@/lib/planes";
 import { money } from "@/lib/format";
 import EmptyState from "@/components/empty-state";
 
-type Company = { id: string; name: string; nit: string; setup_completed: boolean };
+type Company = { id: string; name: string; nit: string; setup_completed: boolean; tax_profile_completed_at: string | null };
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -28,7 +28,7 @@ export default function DashboardPage() {
     await supabase.rpc("accept_my_invitations");
     const { data, error: listError } = await supabase
       .from("companies")
-      .select("id, name, nit, setup_completed")
+      .select("id, name, nit, setup_completed, tax_profile_completed_at")
       .order("name");
     if (listError) {
       setError(`No se pudieron cargar las empresas: ${listError.message}`);
@@ -91,7 +91,8 @@ export default function DashboardPage() {
     setName("");
     setNit("");
     // Siguiente paso obligatorio: cuentas de tesorería y saldos a la fecha de corte
-    router.push(`/companies/${companyId}/setup`);
+    // La configuración empieza por el perfil tributario (qué impuestos declara y cuándo vencen)
+    router.push(`/companies/${companyId}/perfil-tributario`);
   }
 
 
@@ -133,9 +134,9 @@ export default function DashboardPage() {
                   <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {!c.setup_completed && (
+                  {(!c.setup_completed || !c.tax_profile_completed_at) && (
                     <Link
-                      href={`/companies/${c.id}/setup`}
+                      href={`/companies/${c.id}/${c.tax_profile_completed_at ? "setup" : "perfil-tributario"}`}
                       className="sc-btn-warn text-sm"
                     >
                       Configurar

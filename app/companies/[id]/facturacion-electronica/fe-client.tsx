@@ -7,8 +7,8 @@ import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
-import { DEPARTMENTS, municipalitiesOf } from "@/lib/dian/geo";
-import { isUuid, NONE, RESPONSIBILITIES, daysUntil, profileMissing, remainingNumbers, stepStates, type Overview, type StepState } from "@/lib/dian/profile";
+import { formatNit } from "@/lib/tax/profile";
+import { isUuid, RESPONSIBILITIES, daysUntil, profileMissing, remainingNumbers, stepStates, type Overview, type StepState } from "@/lib/dian/profile";
 import { PanelHead } from "@/components/panel";
 import { Icon, type IconName } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
@@ -23,7 +23,6 @@ const STEPS: { title: string; icon: IconName }[] = [
   { title: "Numeración", icon: "receipt" },
 ];
 const DOT: Record<StepState, IconName> = { ok: "check", now: "pencil", wait: "clock", warn: "warn" };
-const OTHER = "otro";
 
 type Msg = { tone: "ok" | "warn"; text: string } | null;
 
@@ -56,7 +55,6 @@ export default function FeClient({ companyId }: { companyId: string }) {
   if (!ov || !summary) return <main className="sc-page"><p className="text-sm text-gray-600">Cargando…</p></main>;
 
   const owner = ov.role === "owner";
-  const canProfile = ov.role === "owner" || ov.role === "accountant";
 
   return (
     <main className="sc-page sc-page-wide">
@@ -108,7 +106,7 @@ export default function FeClient({ companyId }: { companyId: string }) {
         </section>
 
         <div className="sc-col">
-          {current === 0 && <ProfileStep ov={ov} companyId={companyId} canEdit={canProfile} onSaved={() => { refresh(); setStep(1); }} />}
+          {current === 0 && <ProfileStep ov={ov} companyId={companyId} />}
           {current === 1 && <CertificateStep ov={ov} companyId={companyId} canEdit={owner} onSaved={refresh} />}
           {current === 2 && <RegistrationStep ov={ov} companyId={companyId} canEdit={owner} onSaved={refresh} />}
           {current === 3 && <TestsStep ov={ov} />}
@@ -129,176 +127,45 @@ function Notice({ msg }: { msg: Msg }) {
   );
 }
 
-// ---------------------------------------------------------------- 1. Datos de la empresa
-function ProfileStep({ ov, companyId, canEdit, onSaved }: { ov: Overview; companyId: string; canEdit: boolean; onSaved: () => void }) {
+// ---------------------------------------------------------------- 1. Datos de la empresa (salen del perfil tributario)
+function ProfileStep({ ov, companyId }: { ov: Overview; companyId: string }) {
   const c = ov.company;
-  const known = municipalitiesOf((c.municipality_code ?? "").slice(0, 2)).some(([code]) => code === c.municipality_code);
-  const [f, setF] = useState({
-    person_type: c.person_type,
-    fiscal_responsibilities: c.fiscal_responsibilities.length ? c.fiscal_responsibilities : [NONE],
-    trade_name: c.trade_name ?? "",
-    ciiu: c.ciiu ?? "",
-    address: c.address ?? "",
-    dept: (c.municipality_code ?? "08").slice(0, 2),
-    municipality: c.municipality_code ? (known ? c.municipality_code : OTHER) : "",
-    other_code: known ? "" : (c.municipality_code ?? ""),
-    other_name: known ? "" : (c.municipality_name ?? ""),
-    invoice_email: c.invoice_email ?? "",
-    phone: c.phone ?? "",
-  });
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
-  const toggle = (code: string) => {
-    setF((p) => {
-      const has = p.fiscal_responsibilities.includes(code);
-      if (code === NONE) return { ...p, fiscal_responsibilities: has ? [] : [NONE] };
-      const next = has ? p.fiscal_responsibilities.filter((x) => x !== code) : [...p.fiscal_responsibilities.filter((x) => x !== NONE), code];
-      return { ...p, fiscal_responsibilities: next };
-    });
-  };
-  const towns = municipalitiesOf(f.dept);
-  const code = f.municipality === OTHER ? f.other_code.trim() : f.municipality;
-  const name = f.municipality === OTHER ? f.other_name.trim() : (towns.find(([k]) => k === f.municipality)?.[1] ?? "");
-  const missing = profileMissing({ ...c, ...f, municipality_code: code, municipality_name: name });
-
-  async function save() {
-    setBusy(true);
-    setMsg(null);
-    const { error } = await createSupabaseBrowserClient().rpc("save_fiscal_profile", {
-      p_company_id: companyId,
-      p_profile: {
-        person_type: f.person_type,
-        fiscal_responsibilities: f.fiscal_responsibilities,
-        trade_name: f.trade_name,
-        ciiu: f.ciiu,
-        address: f.address,
-        municipality_code: code,
-        municipality_name: name,
-        invoice_email: f.invoice_email,
-        phone: f.phone,
-      },
-    });
-    setBusy(false);
-    if (error) return setMsg({ tone: "warn", text: error.message });
-    onSaved();
-  }
-
+  const missing = profileMissing(c);
+  const resp = c.fiscal_responsibilities.map((code) => RESPONSIBILITIES.find((r) => r.code === code)?.label ?? code).join(", ");
+  const rows: [string, string][] = [
+    ["NIT", formatNit(c.nit)],
+    ["Razón social", c.name],
+    ["Tipo de persona", c.person_type === "juridica" ? "Persona jurídica" : "Persona natural"],
+    ["Responsabilidades para la factura", resp],
+    ["Actividad económica (CIIU)", c.ciiu ?? "Falta"],
+    ["Dirección", c.address ?? "Falta"],
+    ["Municipio", c.municipality_name ? `${c.municipality_name} · ${c.municipality_code}` : "Falta"],
+    ["Correo", c.invoice_email ?? "Falta"],
+    ["Responsable de IVA", c.vat_responsible ? "Sí" : "No"],
+  ];
   return (
     <section className="sc-card" aria-labelledby="fe-1">
       <h2 className="sc-h2" id="fe-1">
         1 · Datos de la empresa
-        <InfoTip>Así aparecerá tu empresa en cada factura electrónica y en la nómina electrónica. Cópialos tal cual están en el RUT.</InfoTip>
+        <InfoTip>Salen del perfil tributario: así aparecerá tu empresa en cada factura electrónica y en la nómina electrónica.</InfoTip>
       </h2>
-      <fieldset disabled={!canEdit || busy} className="mt-3 flex flex-col gap-4">
-        <dl className="sc-dl">
-          <div>
-            <dt>NIT</dt>
-            <dd>{c.nit}</dd>
+      <dl className="sc-dl mt-3">
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
           </div>
-          <div>
-            <dt>Razón social</dt>
-            <dd>{c.name}</dd>
-          </div>
-        </dl>
-        <div className="sc-form-field">
-          <span>Tipo de persona</span>
-          <div className="sc-seg" role="group" aria-label="Tipo de persona">
-            <button type="button" aria-pressed={f.person_type === "juridica"} onClick={() => set("person_type", "juridica")}>
-              Persona jurídica
-            </button>
-            <button type="button" aria-pressed={f.person_type === "natural"} onClick={() => set("person_type", "natural")}>
-              Persona natural
-            </button>
-          </div>
-        </div>
-        <div className="sc-form-field">
-          <span>
-            Responsabilidades del RUT (casilla 53)
-            <InfoTip>Marca las que aparecen en tu RUT. Si marcas Gran contribuyente, la app también lo usa en las retenciones de tus compras.</InfoTip>
-          </span>
-          <div className="sc-grid-2">
-            {RESPONSIBILITIES.map((r) => (
-              <label key={r.code} className="sc-chip" style={{ justifyContent: "flex-start" }}>
-                <input type="checkbox" checked={f.fiscal_responsibilities.includes(r.code)} onChange={() => toggle(r.code)} />
-                {r.label} <small className="text-gray-600">· {r.code}</small>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="sc-grid-2">
-          <label className="sc-form-field">
-            Nombre comercial (opcional)
-            <input className="sc-input" value={f.trade_name} maxLength={200} onChange={(e) => set("trade_name", e.target.value)} />
-          </label>
-          <label className="sc-form-field">
-            Actividad económica (CIIU)
-            <input className="sc-input" inputMode="numeric" maxLength={4} value={f.ciiu} placeholder="Ej.: 4690" onChange={(e) => set("ciiu", e.target.value.replace(/\D/g, ""))} />
-            <small className="text-gray-600">4 números, casilla 46 del RUT</small>
-          </label>
-          <label className="sc-form-field sc-span-2">
-            Dirección
-            <input className="sc-input" value={f.address} maxLength={200} placeholder="Como aparece en el RUT" onChange={(e) => set("address", e.target.value)} />
-          </label>
-          <label className="sc-form-field">
-            Departamento
-            <select className="sc-input" value={f.dept} onChange={(e) => setF((p) => ({ ...p, dept: e.target.value, municipality: "" }))}>
-              {DEPARTMENTS.map(([k, n]) => (
-                <option key={k} value={k}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="sc-form-field">
-            Municipio
-            <select className="sc-input" value={f.municipality} onChange={(e) => set("municipality", e.target.value)}>
-              <option value="">Escoge…</option>
-              {towns.map(([k, n]) => (
-                <option key={k} value={k}>
-                  {n} · {k}
-                </option>
-              ))}
-              <option value={OTHER}>Otro municipio (escribo el código)</option>
-            </select>
-          </label>
-          {f.municipality === OTHER && (
-            <>
-              <label className="sc-form-field">
-                Código del municipio (DANE)
-                <input className="sc-input" inputMode="numeric" maxLength={5} value={f.other_code} placeholder={`${f.dept}…`} onChange={(e) => set("other_code", e.target.value.replace(/\D/g, ""))} />
-                <small className="text-gray-600">5 números; está en el RUT, casilla 40</small>
-              </label>
-              <label className="sc-form-field">
-                Nombre del municipio
-                <input className="sc-input" value={f.other_name} maxLength={80} onChange={(e) => set("other_name", e.target.value)} />
-              </label>
-            </>
-          )}
-          <label className="sc-form-field">
-            Correo para facturación electrónica
-            <input className="sc-input" type="email" value={f.invoice_email} maxLength={160} onChange={(e) => set("invoice_email", e.target.value)} />
-            <small className="text-gray-600">Aquí te llegan las facturas de tus proveedores</small>
-          </label>
-          <label className="sc-form-field">
-            Teléfono (opcional)
-            <input className="sc-input" type="tel" value={f.phone} maxLength={20} onChange={(e) => set("phone", e.target.value)} />
-          </label>
-        </div>
-        <p className="text-sm">
-          Responsable de IVA: <strong>{c.vat_responsible ? "Sí" : "No"}</strong> · <Link className="sc-cell-link" href={`/companies/${companyId}/impuestos`}>se cambia en Impuestos</Link>
+        ))}
+      </dl>
+      {missing.length > 0 && (
+        <p className="sc-alert mt-4" data-tone="warn">
+          Falta {missing.join(", ")}. Complétalo en el perfil tributario.
         </p>
-      </fieldset>
-      <Notice msg={msg} />
-      {canEdit && (
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
-          {missing.length > 0 && <small className="text-gray-600">Falta {missing.join(", ")}</small>}
-          <button type="button" className="sc-btn-primary" disabled={busy} onClick={save}>
-            <Icon name="check" size={18} stroke={2} />
-            {busy ? "Guardando…" : "Guardar y seguir"}
-          </button>
-        </div>
       )}
+      <Link className="sc-btn mt-4" href={`/companies/${companyId}/perfil-tributario`}>
+        <Icon name="pencil" size={16} />
+        {missing.length > 0 ? "Completar en Perfil tributario" : "Editar en Perfil tributario"}
+      </Link>
     </section>
   );
 }

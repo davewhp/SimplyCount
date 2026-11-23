@@ -1,14 +1,17 @@
 "use client";
 
 // Impuestos: IVA por periodo (con las facturas de venta y de proveedor), retención en la fuente y
-// reteICA por mes (con la contabilidad), registro de pagos y la configuración de impuestos de la empresa.
+// reteICA por mes (con la contabilidad), registro de pagos, vencimientos según el NIT y el perfil tributario.
 import { Fragment, useEffect, useState } from "react";
+import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { monthPeriod, vatPeriods } from "@/lib/compras/calc";
 import { downloadXlsx, fileName } from "@/lib/xlsx";
+import { shortDay, standardDue } from "@/lib/tax/calendar";
+import { CODE_LABEL, lastDigit, obligations, type PersonType, type TaxProfile, type VatPeriod } from "@/lib/tax/profile";
 import { PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
@@ -28,7 +31,8 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [settings, setSettings] = useState<Settings>({ vat_responsible: true, vat_period: "cuatrimestral", withholding_agent: true, large_taxpayer: false });
-  const [draft, setDraft] = useState<Settings | null>(null);
+  const [profile, setProfile] = useState<TaxProfile | null>(null);
+  const [nit, setNit] = useState("");
   const [company, setCompany] = useState("");
   const [periods, setPeriods] = useState<Period[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -51,7 +55,11 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
       const [comp, tr, tp, mem] = await Promise.all([
-        supabase.from("companies").select("name, vat_responsible, vat_period, withholding_agent, large_taxpayer").eq("id", companyId).maybeSingle(),
+        supabase
+          .from("companies")
+          .select("name, nit, vat_responsible, vat_period, withholding_agent, large_taxpayer, person_type, rut_responsibilities, municipality_name, tax_profile_completed_at")
+          .eq("id", companyId)
+          .maybeSingle(),
         supabase.from("treasury_accounts").select("id, name, kind").eq("company_id", companyId).eq("is_active", true).order("name"),
         supabase.from("tax_payments").select("id, tax, period_start, period_end, payment_date, amount, reference, status, treasury_accounts(name)").eq("company_id", companyId).order("payment_date", { ascending: false }),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
@@ -73,6 +81,18 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
       if (!active) return;
       setSettings(s);
       setCompany((comp.data?.name as string | undefined) ?? "");
+      setNit((comp.data?.nit as string | undefined) ?? "");
+      setProfile(
+        comp.data?.tax_profile_completed_at
+          ? {
+              person_type: comp.data.person_type as PersonType,
+              nit: comp.data.nit as string,
+              rut: (comp.data.rut_responsibilities as string[] | null) ?? [],
+              vat_period: (comp.data.vat_period as VatPeriod | null) ?? "cuatrimestral",
+              municipality_name: comp.data.municipality_name as string | null,
+            }
+          : null,
+      );
       const trs = (tr.data as { id: string; name: string; kind: string }[]) ?? [];
       setTreasury(trs);
       setPayFrom((prev) => prev || trs.find((t) => t.kind !== "caja")?.id || trs[0]?.id || "");
@@ -94,13 +114,19 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
     };
   }, [companyId, year, reload, today]);
 
+  const dueOf = (p: Period) => {
+    const y = Number(p.to.slice(0, 4));
+    const m = Number(p.to.slice(5, 7));
+    return m === 12 ? standardDue(y + 1, 1, lastDigit(nit)) : standardDue(y, m + 1, lastDigit(nit));
+  };
   const paidOf = (p: Period) => payments.find((x) => x.status === "posted" && x.tax === p.tax && x.period_start === p.from);
   const state = (p: Period) => {
     const paid = paidOf(p);
     if (paid) return { tag: "paid", text: `Pagado el ${shortDate(paid.payment_date)}` };
     if (p.to >= today) return { tag: "open", text: "En curso" };
     if (p.total <= 0) return { tag: "draft", text: p.tax === "iva" && p.total < 0 ? "Saldo a favor" : "Sin saldo" };
-    return { tag: "due", text: "Por pagar" };
+    const due = p.tax === "ica" ? null : dueOf(p);
+    return { tag: "due", text: due ? `${due < today ? "Venció" : "Vence"} el ${shortDay(due)}` : "Por pagar" };
   };
   const iva = periods.filter((p) => p.tax === "iva");
   const ret = periods.filter((p) => p.tax === "retencion");
@@ -136,23 +162,6 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
     setBusy(false);
     if (e) return setError(e.message);
     setStatus("Pago anulado.");
-    setReload((n) => n + 1);
-  }
-
-  async function saveSettings() {
-    if (!draft) return;
-    setBusy(true);
-    const { error: e } = await createSupabaseBrowserClient().rpc("set_tax_settings", {
-      p_company_id: companyId,
-      p_vat_responsible: draft.vat_responsible,
-      p_vat_period: draft.vat_period,
-      p_withholding_agent: draft.withholding_agent,
-      p_large_taxpayer: draft.large_taxpayer,
-    });
-    setBusy(false);
-    if (e) return setError(e.message);
-    setDraft(null);
-    setStatus("Configuración de impuestos guardada.");
     setReload((n) => n + 1);
   }
 
@@ -343,51 +352,47 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
           <section className="sc-panel-card">
             <header className="sc-panel-card-head">
               <div>
-                <h3>Configuración de impuestos</h3>
-                <p>Cambia cómo la app calcula las compras y el IVA</p>
+                <h3>Perfil tributario</h3>
+                <p>Lo que dice tu RUT y tus próximos vencimientos</p>
               </div>
-              {canWrite && !draft && (
-                <button type="button" className="sc-btn sc-btn-sm" onClick={() => setDraft(settings)}>
-                  Cambiar
-                </button>
+              {canWrite && (
+                <Link className="sc-btn sc-btn-sm" href={`/companies/${companyId}/perfil-tributario`}>
+                  {profile ? "Editar" : "Completar"}
+                </Link>
               )}
             </header>
-            {draft ? (
-              <div className="flex flex-col gap-2 text-sm">
-                <label className="sc-chip">
-                  <input type="checkbox" checked={draft.vat_responsible} onChange={(e) => setDraft({ ...draft, vat_responsible: e.target.checked })} />
-                  Responsable de IVA
-                </label>
-                <label className="sc-form-field">
-                  Periodo del IVA
-                  <select className="sc-input" value={draft.vat_period} onChange={(e) => setDraft({ ...draft, vat_period: e.target.value as Settings["vat_period"] })}>
-                    <option value="bimestral">Bimestral (ingresos altos)</option>
-                    <option value="cuatrimestral">Cuatrimestral</option>
-                  </select>
-                </label>
-                <label className="sc-chip">
-                  <input type="checkbox" checked={draft.withholding_agent} onChange={(e) => setDraft({ ...draft, withholding_agent: e.target.checked })} />
-                  Agente de retención en la fuente
-                </label>
-                <label className="sc-chip">
-                  <input type="checkbox" checked={draft.large_taxpayer} onChange={(e) => setDraft({ ...draft, large_taxpayer: e.target.checked })} />
-                  Gran contribuyente (practica reteIVA)
-                </label>
-                <span className="mt-2 flex gap-2">
-                  <button type="button" className="sc-btn-primary sc-btn-sm" disabled={busy} onClick={saveSettings}>
-                    Guardar
-                  </button>
-                  <button type="button" className="sc-btn sc-btn-sm" onClick={() => setDraft(null)}>
-                    Cancelar
-                  </button>
-                </span>
-              </div>
+            {profile ? (
+              <>
+                <ul className="flex flex-col gap-1 text-sm">
+                  {profile.rut
+                    .filter((c) => CODE_LABEL[c])
+                    .map((c) => (
+                      <li key={c}>
+                        {CODE_LABEL[c]} <span className="text-gray-600">· {c}</span>
+                        {c === "48" && <span className="text-gray-600"> · IVA {settings.vat_period}</span>}
+                      </li>
+                    ))}
+                </ul>
+                <ul className="sc-tl mt-3">
+                  {obligations(profile, today)
+                    .filter((o) => o.due)
+                    .slice(0, 4)
+                    .map((o) => (
+                      <li key={o.key}>
+                        <span>
+                          {o.name} · {o.period}
+                          <small>
+                            Vence el {shortDay(o.due as string)} · {o.form}
+                          </small>
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </>
             ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                <li>{settings.vat_responsible ? "Responsable de IVA" : "No responsable de IVA"} · periodo {settings.vat_period}</li>
-                <li>{settings.withholding_agent ? "Agente de retención en la fuente" : "No es agente de retención"}</li>
-                <li>{settings.large_taxpayer ? "Gran contribuyente" : "No es gran contribuyente"}</li>
-              </ul>
+              <p className="text-sm text-gray-600">
+                Completa el perfil tributario y la app te dice qué impuestos declaras, cada cuánto y cuándo vencen para tu NIT.
+              </p>
             )}
           </section>
         </div>

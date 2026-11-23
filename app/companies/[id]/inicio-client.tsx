@@ -6,6 +6,8 @@ import { compactMoney, money } from "@/lib/format";
 import { paramsFor } from "@/lib/payroll/params";
 import { monthPeriod, vatPeriods } from "@/lib/compras/calc";
 import { addDays } from "@/lib/ventas/calc";
+import { shortDay, standardDue } from "@/lib/tax/calendar";
+import { lastDigit, obligations, type PersonType, type VatPeriod } from "@/lib/tax/profile";
 import {
   formatPeriodShort,
   monthLabel,
@@ -31,6 +33,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
   const [months, setMonths] = useState<Month[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [events, setEvents] = useState<PanelEvent[]>([]);
+  const [dues, setDues] = useState<PanelEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const today = todayBogota();
@@ -42,7 +45,11 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       const supabase = createSupabaseBrowserClient();
       const base = `/companies/${companyId}`;
       const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes, dueRes, apRes, stockRes, taxPaidRes] = await Promise.all([
-        supabase.from("companies").select("name, nit, setup_completed, vat_responsible, vat_period").eq("id", companyId).single(),
+        supabase
+          .from("companies")
+          .select("name, nit, setup_completed, vat_responsible, vat_period, person_type, rut_responsibilities, municipality_name, tax_profile_completed_at")
+          .eq("id", companyId)
+          .single(),
         supabase.rpc("monthly_results", { p_company_id: companyId, p_months: 6 }),
         supabase.from("treasury_accounts").select("id, name, kind, account_id").eq("company_id", companyId).eq("is_active", true),
         supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: today }),
@@ -131,7 +138,15 @@ export default function InicioClient({ companyId }: { companyId: string }) {
         });
       }
       // Impuestos del último periodo cerrado sin pago registrado
-      const cd = compRes.data as { vat_responsible?: boolean; vat_period?: "bimestral" | "cuatrimestral" };
+      const cd = compRes.data as { nit: string; vat_responsible?: boolean; vat_period?: "bimestral" | "cuatrimestral" };
+      // Vence el mes siguiente al periodo, según el último dígito del NIT (Decreto 2229 de 2023)
+      const digit = lastDigit(cd.nit ?? "");
+      const dueText = (to: string) => {
+        const y = Number(to.slice(0, 4));
+        const m = Number(to.slice(5, 7));
+        const due = m === 12 ? standardDue(y + 1, 1, digit) : standardDue(y, m + 1, digit);
+        return due < today ? `Venció el ${shortDay(due)}` : `Vence el ${shortDay(due)}`;
+      };
       const paidTax = new Set(((taxPaidRes.data ?? []) as { tax: string; period_start: string }[]).map((t) => `${t.tax}-${t.period_start}`));
       const prevMonth = monthPeriod(addDays(`${today.slice(0, 7)}-01`, -1));
       const y = Number(today.slice(0, 4));
@@ -146,7 +161,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
         const lines = ((sums[i].data ?? []) as { amount: number }[]).map((l) => Number(l.amount));
         const amount = t.tax === "iva" ? lines.reduce((a, b) => a + b, 0) : lines.filter((v) => v > 0).reduce((a, b) => a + b, 0);
         if (amount > 0) {
-          ev.push({ key: `tax-${t.tax}`, when: "Por declarar", title: t.label, detail: `${money(amount)} por pagar a la DIAN`, href: `${base}/impuestos`, tone: "warn" });
+          ev.push({ key: `tax-${t.tax}`, when: dueText(t.to), title: t.label, detail: `${money(amount)} por pagar a la DIAN`, href: `${base}/impuestos`, tone: "warn" });
         }
       });
 
@@ -168,6 +183,34 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       }
 
       setCompany(comp);
+      const prof = compRes.data as {
+        nit: string;
+        person_type: PersonType;
+        rut_responsibilities: string[] | null;
+        vat_period: VatPeriod | null;
+        municipality_name: string | null;
+        tax_profile_completed_at: string | null;
+      };
+      setDues(
+        prof.tax_profile_completed_at
+          ? obligations(
+              { person_type: prof.person_type, nit: prof.nit, rut: prof.rut_responsibilities ?? [], vat_period: prof.vat_period ?? "cuatrimestral", municipality_name: prof.municipality_name },
+              today,
+            )
+              .filter((o) => o.due)
+              .slice(0, 4)
+              .map((o) => ({ key: `due-${o.key}`, when: `Vence el ${shortDay(o.due as string)}`, title: `${o.name} · ${o.period}`, detail: o.detail ?? o.form, href: `${base}/impuestos` }))
+          : [
+              {
+                key: "perfil",
+                when: "Pendiente",
+                title: "Completa el perfil tributario",
+                detail: "Así te decimos qué impuestos declaras y cuándo vencen para tu NIT",
+                href: `${base}/perfil-tributario`,
+                tone: "warn",
+              },
+            ],
+      );
       setMonths(
         ((monthsRes.data ?? []) as Month[]).map((m) => ({
           month: m.month,
@@ -278,6 +321,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
                   { label: "UVT", sub: `Unidad de valor tributario · ${p.year}`, value: money(p.uvt) },
                 ]}
               />
+              <EventsCard title="Tus próximos vencimientos" events={dues} empty="No tienes vencimientos próximos." />
               <EventsCard title="Pendientes y eventos" events={events} empty="Todo al día." />
             </div>
           </div>

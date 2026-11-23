@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 
@@ -137,6 +138,12 @@ export default function SetupClient({ companyId }: { companyId: string }) {
         <h1 className="text-2xl font-semibold">Configuración inicial</h1>
         <p className="text-gray-600">
           Registra tus cuentas y su saldo a la fecha de corte. Los movimientos de hoy los registras después.
+        </p>
+        <p className="text-sm text-gray-600">
+          Paso 4 de 4 · Cuentas y saldos.{" "}
+          <Link className="sc-cell-link" href={`/companies/${companyId}/perfil-tributario`}>
+            Ver el perfil tributario (pasos 1 a 3)
+          </Link>
         </p>
       </header>
 

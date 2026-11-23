@@ -11,6 +11,7 @@ import { Icon, iconMask, type IconName } from "@/components/icons";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
 import { money } from "@/lib/format";
+import { shortDay } from "@/lib/tax/calendar";
 
 type NavItem = { label: string; path: string; icon: IconName } | { group: string };
 type Tab = { label: string; href: string; icon: IconName; exact?: boolean };
@@ -39,6 +40,7 @@ function companyItems(companyId: string): NavItem[] {
     { label: "Conciliación bancaria", path: `${base}/conciliacion`, icon: "swap" },
     { label: "Saldos iniciales", path: `${base}/saldos-iniciales`, icon: "flag" },
     { group: "Empresa" },
+    { label: "Perfil tributario", path: `${base}/perfil-tributario`, icon: "building" },
     { label: "Usuarios de la empresa", path: `${base}/miembros`, icon: "people" },
     { label: "Facturación electrónica", path: `${base}/facturacion-electronica`, icon: "receipt" },
     { label: "Configuración inicial", path: `${base}/setup`, icon: "sliders" },
@@ -125,6 +127,7 @@ const SECTION_ICONS: [string, IconName][] = [
   ["/saldos-iniciales", "flag"],
   ["/miembros", "people"],
   ["/facturacion-electronica", "receipt"],
+  ["/perfil-tributario", "building"],
   ["/setup", "sliders"],
 ];
 
@@ -321,6 +324,8 @@ export default function Shell({
   const [role, setRole] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [pendingLoaded, setPendingLoaded] = useState(false);
+  // Perfil tributario: hay 5 días para completarlo; después la empresa queda en pausa hasta completarlo
+  const [taxGate, setTaxGate] = useState<{ blocked: boolean; daysLeft: number; dueDay: string } | null>(null);
 
   // Empresas del usuario, su correo y su rol en la empresa abierta
   useEffect(() => {
@@ -358,7 +363,7 @@ export default function Shell({
       const base = `/companies/${companyId}`;
       const today = todayBogota();
       const [compRes, draftsRes, dueRes, payRes, stockRes] = await Promise.all([
-        supabase.from("companies").select("setup_completed").eq("id", companyId).maybeSingle(),
+        supabase.from("companies").select("setup_completed, tax_profile_completed_at, tax_profile_due_at").eq("id", companyId).maybeSingle(),
         supabase.from("journal_entries").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("status", "draft"),
         supabase.from("sales_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
         supabase.from("purchase_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
@@ -366,6 +371,21 @@ export default function Shell({
       ]);
       if (!active) return;
       const list: Pending[] = [];
+      const tax = compRes.data as { setup_completed: boolean; tax_profile_completed_at: string | null; tax_profile_due_at: string | null } | null;
+      if (tax && !tax.tax_profile_completed_at && tax.tax_profile_due_at) {
+        const dueDay = new Date(tax.tax_profile_due_at).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+        const daysLeft = Math.ceil((new Date(tax.tax_profile_due_at).getTime() - Date.now()) / 86_400_000);
+        setTaxGate({ blocked: daysLeft <= 0, daysLeft, dueDay });
+        list.push({
+          key: "perfil",
+          title: "Perfil tributario",
+          detail: daysLeft > 0 ? `Complétalo antes del ${shortDay(dueDay)}` : "El plazo pasó: complétalo para seguir",
+          href: `${base}/perfil-tributario`,
+          tone: "warn",
+        });
+      } else {
+        setTaxGate(null);
+      }
       if (compRes.data && !compRes.data.setup_completed) {
         list.push({ key: "setup", title: "Configuración inicial", detail: "Registra tus cuentas y saldos de arranque", href: `${base}/setup`, tone: "warn" });
       }
@@ -426,6 +446,9 @@ export default function Shell({
   }
 
   const items: NavItem[] = companyId ? companyItems(companyId) : GLOBAL_ITEMS;
+  const companyBase = companyId ? `/companies/${companyId}` : "";
+  const onProfile = !!companyId && pathname.startsWith(`${companyBase}/perfil-tributario`);
+  const gateOpen = !!taxGate?.blocked && !onProfile && !pathname.startsWith(`${companyBase}/miembros`);
   const tabs = moduleTabs(companyId, pathname);
   const icon = sectionIcon(companyId, pathname);
 
@@ -506,8 +529,53 @@ export default function Shell({
             <CompanySwitcher companies={companies} current={companyId} pathname={pathname} />
           </div>
         </header>
-        {children}
+        {gateOpen ? (
+          <TaxProfileGate base={companyBase} canEdit={role === "owner" || role === "accountant"} />
+        ) : (
+          <>
+            {taxGate && !taxGate.blocked && !onProfile && (
+              <div className="sc-banner sc-noprint" role="status">
+                <Icon name="calendar" size={18} />
+                <span>
+                  Completa el perfil tributario de la empresa: te {taxGate.daysLeft === 1 ? "queda 1 día" : `quedan ${taxGate.daysLeft} días`} (hasta el{" "}
+                  {shortDay(taxGate.dueDay)}).
+                </span>
+                <Link href={`${companyBase}/perfil-tributario`} className="sc-btn sc-btn-sm">
+                  Completar ahora
+                </Link>
+              </div>
+            )}
+            {children}
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+// Pasado el plazo, la empresa queda en pausa (menos el perfil y los usuarios) hasta completar el perfil tributario
+function TaxProfileGate({ base, canEdit }: { base: string; canEdit: boolean }) {
+  return (
+    <main className="sc-page">
+      <section className="sc-card sc-gate">
+        <span className="sc-gate-icon" aria-hidden="true">
+          <Icon name="building" size={28} />
+        </span>
+        <h1 className="sc-h2">Completa el perfil tributario para seguir</h1>
+        <p className="text-sm text-gray-600">
+          Pasaron los 5 días para completarlo. Con él, SimplyCount te dice qué impuestos declaras, cada cuánto y cuándo vencen para tu NIT. Toma unos 2 minutos.
+        </p>
+        {canEdit ? (
+          <Link href={`${base}/perfil-tributario`} className="sc-btn-primary">
+            Completar el perfil tributario
+          </Link>
+        ) : (
+          <p className="sc-alert">Pídele al dueño o al contador de la empresa que lo complete. Mientras tanto la empresa queda en pausa.</p>
+        )}
+        <Link href={`${base}/miembros`} className="sc-link-btn">
+          Invitar a mi contador
+        </Link>
+      </section>
+    </main>
   );
 }
