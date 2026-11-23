@@ -140,9 +140,9 @@ export default function SetupClient({ companyId }: { companyId: string }) {
           Registra tus cuentas y su saldo a la fecha de corte. Los movimientos de hoy los registras después.
         </p>
         <p className="text-sm text-gray-600">
-          Paso 4 de 4 · Cuentas y saldos.{" "}
+          Paso 5 de 5 · Cuentas y saldos.{" "}
           <Link className="sc-cell-link" href={`/companies/${companyId}/perfil-tributario`}>
-            Ver el perfil tributario (pasos 1 a 3)
+            Ver los pasos anteriores (1 a 4)
           </Link>
         </p>
       </header>

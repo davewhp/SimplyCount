@@ -1,7 +1,8 @@
 "use client";
 
-// Perfil tributario: tu empresa, lo que dice tu RUT (casilla 53) y tus impuestos con sus vencimientos.
-// Es el comienzo de la configuración inicial; se puede dejar para después, pero hay 5 días para completarlo.
+// Perfil tributario: tu empresa, tu panel (los módulos que vas a usar), lo que dice tu RUT (casilla 53) y tus
+// impuestos con sus vencimientos. Es el comienzo de la configuración inicial; se puede dejar para después,
+// pero hay 5 días para completarlo.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
@@ -24,6 +25,8 @@ import { PanelHead } from "@/components/panel";
 import { Icon, type IconName } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
 import { StatusTag } from "@/components/ventas-ui";
+import { ModulePicker } from "@/components/module-picker";
+import { MODULES, initialSelection, normalizeModules, notifyPanelChanged, type ModuleKey } from "@/lib/modules";
 
 type Company = {
   name: string;
@@ -43,6 +46,7 @@ type Company = {
   tax_profile_completed_at: string | null;
   tax_profile_due_at: string;
   setup_completed: boolean;
+  modules: string[] | null;
 };
 type Form = {
   name: string;
@@ -65,6 +69,7 @@ type StepState = "ok" | "now" | "wait" | "warn";
 const OTHER = "otro";
 const STEPS: { title: string; sub: string; icon: IconName }[] = [
   { title: "Tu empresa", sub: "Nombre, NIT, actividad y municipio", icon: "building" },
+  { title: "Tu panel", sub: "Los módulos que vas a usar", icon: "grid" },
   { title: "Lo que dice tu RUT", sub: "Renta, IVA y demás responsabilidades", icon: "file" },
   { title: "Tus impuestos", sub: "Qué declaras y cuándo vence", icon: "calendar" },
   { title: "Cuentas y saldos", sub: "Bancos, caja y saldos de arranque", icon: "bank" },
@@ -140,6 +145,8 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   const [reload, setReload] = useState(0);
+  // Módulos que va marcando en el paso «Tu panel» (null hasta que entra al paso)
+  const [panel, setPanel] = useState<Set<ModuleKey> | null>(null);
   // El plazo en hora de Colombia, igual que el aviso de la barra superior
   const [due, setDue] = useState<{ day: string; passed: boolean } | null>(null);
 
@@ -152,7 +159,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
         supabase
           .from("companies")
           .select(
-            "name, nit, person_type, ciiu, address, municipality_code, municipality_name, invoice_email, phone, rut_responsibilities, vat_period, vat_responsible, withholding_agent, large_taxpayer, tax_profile_completed_at, tax_profile_due_at, setup_completed",
+            "name, nit, person_type, ciiu, address, municipality_code, municipality_name, invoice_email, phone, rut_responsibilities, vat_period, vat_responsible, withholding_agent, large_taxpayer, tax_profile_completed_at, tax_profile_due_at, setup_completed, modules",
           )
           .eq("id", companyId)
           .single(),
@@ -188,7 +195,9 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
 
   const canEdit = role === "owner" || role === "accountant";
   const done = !!co.tax_profile_completed_at;
-  const current = step ?? (done ? 2 : 0);
+  const current = step ?? (done ? 3 : 0);
+  // Las empresas que ya tenían el perfil quedaron con todo encendido: para ellas el panel ya está listo
+  const panelReady = !!co.modules || done;
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => (p ? { ...p, [k]: v } : p));
   const towns = municipalitiesOf(f.dept);
   const munCode = f.municipality === OTHER ? f.other_code.trim() : f.municipality;
@@ -198,17 +207,60 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
   );
   const states: StepState[] = [
     step1Gaps.length === 0 && current !== 0 ? "ok" : current === 0 ? "now" : "wait",
-    done && current !== 1 ? "ok" : current === 1 ? "now" : "wait",
+    panelReady && current !== 1 ? "ok" : current === 1 ? "now" : "wait",
     done && current !== 2 ? "ok" : current === 2 ? "now" : "wait",
+    done && current !== 3 ? "ok" : current === 3 ? "now" : "wait",
     co.setup_completed ? "ok" : "wait",
   ];
-  const doneCount = (step1Gaps.length === 0 ? 1 : 0) + (done ? 2 : 0) + (co.setup_completed ? 1 : 0);
+  const doneCount = (step1Gaps.length === 0 ? 1 : 0) + (panelReady ? 1 : 0) + (done ? 2 : 0) + (co.setup_completed ? 1 : 0);
+  const natural = f.person_type === "natural";
+  const picked = panel ?? new Set<ModuleKey>();
   const dueDay = due?.day ?? today;
   const overdue = !done && !!due?.passed;
   const later = co.setup_completed ? base : `${base}/setup`;
 
   function toggle(code: string) {
     setF((p) => (p ? { ...p, others: p.others.includes(code) ? p.others.filter((x) => x !== code) : [...p.others, code] } : p));
+  }
+
+  // Paso «Tu panel»: la persona natural nueva arranca sin nada marcado; la jurídica, con todo encendido.
+  // Si vuelve al paso 1 y cambia a persona jurídica, lo básico se marca solo.
+  function goPanel() {
+    if (!co || !f) return;
+    const person = f.person_type;
+    setPanel((cur) => new Set(normalizeModules(cur ?? initialSelection(co.modules, person, !co.modules && !co.tax_profile_completed_at), person)));
+    setMsg(null);
+    setStep(1);
+  }
+
+  async function savePanel() {
+    if (!f || !panel) return;
+    setBusy(true);
+    setMsg(null);
+    const { data, error } = await createSupabaseBrowserClient().rpc("set_company_modules", {
+      p_company_id: companyId,
+      p_modules: normalizeModules(panel, f.person_type),
+      p_person_type: f.person_type,
+    });
+    setBusy(false);
+    if (error) return setMsg({ tone: "warn", text: error.message });
+    setCo((c) => (c ? { ...c, modules: (data as string[] | null) ?? c.modules } : c));
+    notifyPanelChanged();
+    setStep(2);
+  }
+
+  // Desde «Tus impuestos»: enciende facturación electrónica si el RUT la exige y estaba apagada
+  async function turnOn(key: ModuleKey) {
+    if (!co || !co.modules) return;
+    setBusy(true);
+    const { data, error } = await createSupabaseBrowserClient().rpc("set_company_modules", {
+      p_company_id: companyId,
+      p_modules: normalizeModules([...co.modules, key], co.person_type),
+    });
+    setBusy(false);
+    if (error) return setMsg({ tone: "warn", text: error.message });
+    setCo((c) => (c ? { ...c, modules: (data as string[] | null) ?? c.modules } : c));
+    notifyPanelChanged();
   }
 
   async function save() {
@@ -232,7 +284,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
     });
     setBusy(false);
     if (error) return setMsg({ tone: "warn", text: error.message });
-    setStep(2);
+    setStep(3);
     setReload((n) => n + 1);
   }
 
@@ -256,9 +308,9 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
       <div className="sc-wizard">
         <section className="sc-card" aria-label="Avance">
           <h2 className="sc-h2">Tu avance</h2>
-          <p className="text-sm text-gray-600">{doneCount} de 4 pasos listos</p>
+          <p className="text-sm text-gray-600">{doneCount} de 5 pasos listos</p>
           <div className="sc-progress" aria-hidden="true">
-            <i style={{ width: `${doneCount * 25}%` }} />
+            <i style={{ width: `${doneCount * 20}%` }} />
           </div>
           <ol className="sc-steps">
             {STEPS.map((s, i) => {
@@ -278,7 +330,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
               );
               return (
                 <li key={s.title}>
-                  {i === 3 ? (
+                  {i === 4 ? (
                     <Link className="sc-step" href={`${base}/setup`}>
                       {body}
                     </Link>
@@ -287,8 +339,8 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
                       type="button"
                       className="sc-step"
                       aria-current={i === current ? "step" : undefined}
-                      disabled={i === 2 && !done}
-                      onClick={() => setStep(i)}
+                      disabled={i === 3 && !done}
+                      onClick={() => (i === 1 ? goPanel() : setStep(i))}
                     >
                       {body}
                     </button>
@@ -420,7 +472,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
                 )}
                 <span className="flex flex-wrap items-center gap-3">
                   {step1Gaps.length > 0 && <small className="text-gray-600">Falta {step1Gaps.join(", ")}</small>}
-                  <button type="button" className="sc-btn-primary" disabled={step1Gaps.length > 0 || f.name.trim().length < 2} onClick={() => setStep(1)}>
+                  <button type="button" className="sc-btn-primary" disabled={step1Gaps.length > 0 || f.name.trim().length < 2} onClick={goPanel}>
                     Seguir
                     <Icon name="arrow-right" size={18} stroke={2} />
                   </button>
@@ -430,9 +482,70 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
           )}
 
           {current === 1 && (
+            <section className="sc-card" aria-labelledby="pt-panel">
+              <h2 className="sc-h2" id="pt-panel">
+                2 · Arma tu panel
+              </h2>
+              <p className="text-sm text-gray-600">{natural ? "Persona natural · nada es obligatorio" : "Persona jurídica · lo básico viene incluido"}</p>
+              <p className="mt-3">
+                {natural
+                  ? "Marca los módulos que vas a usar. Ninguno es obligatorio: los activas o quitas cuando quieras en Empresa › Tu panel."
+                  : "Como persona jurídica, tu empresa lleva contabilidad, declara impuestos y factura: eso viene incluido. Apaga lo que no necesites ver."}
+              </p>
+              {/* El margen va afuera: .sc-wizard fieldset lo deja en cero */}
+              <div className="mt-4">
+                <fieldset disabled={!canEdit || busy}>
+                  <ModulePicker person={f.person_type} value={picked} onChange={setPanel} />
+                </fieldset>
+              </div>
+              <p className="sc-note mt-4">
+                {natural ? (
+                  <>
+                    <strong>Siempre están</strong> Inicio y Empresa (perfil tributario, usuarios y Tu panel). <strong>Terceros</strong> y{" "}
+                    <strong>Productos y servicios</strong> aparecen solos cuando marcas un módulo que los usa. Apagar un módulo no borra nada: solo lo quita del menú.
+                  </>
+                ) : (
+                  <>
+                    Tu menú tendrá{" "}
+                    <strong>
+                      {normalizeModules(picked, "juridica").length} de {MODULES.length} módulos
+                    </strong>
+                    . Apagar no borra nada: solo quita el módulo del menú y de los avisos de Inicio. Si en el perfil tributario la empresa pasa a persona natural, todo queda
+                    opcional.
+                  </>
+                )}
+              </p>
+              {msg && (
+                <p className="sc-alert mt-4" data-tone={msg.tone} role="alert">
+                  {msg.text}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" className="sc-btn" onClick={() => setStep(0)}>
+                  Atrás
+                </button>
+                <span className="flex flex-wrap items-center gap-3">
+                  {canEdit && picked.size === 0 && <small className="text-gray-600">Marca al menos un módulo</small>}
+                  {canEdit ? (
+                    <button type="button" className="sc-btn-primary" disabled={busy || picked.size === 0} onClick={savePanel}>
+                      {busy ? "Guardando…" : "Guardar y seguir"}
+                      <Icon name="arrow-right" size={18} stroke={2} />
+                    </button>
+                  ) : (
+                    <button type="button" className="sc-btn-primary" onClick={() => setStep(2)}>
+                      Seguir
+                      <Icon name="arrow-right" size={18} stroke={2} />
+                    </button>
+                  )}
+                </span>
+              </div>
+            </section>
+          )}
+
+          {current === 2 && (
             <section className="sc-card" aria-labelledby="pt-2">
               <h2 className="sc-h2" id="pt-2">
-                2 · Lo que dice tu RUT
+                3 · Lo que dice tu RUT
                 <InfoTip>Tu RUT trae estos números en la casilla 53. Te preguntamos en palabras sencillas y guardamos los códigos, para que tu contador los revise de un vistazo.</InfoTip>
               </h2>
               <fieldset disabled={!canEdit || busy} className="mt-3 flex flex-col gap-5">
@@ -495,7 +608,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
                 </p>
               )}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <button type="button" className="sc-btn" onClick={() => setStep(0)}>
+                <button type="button" className="sc-btn" onClick={goPanel}>
                   Atrás
                 </button>
                 {canEdit && (
@@ -508,9 +621,19 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
             </section>
           )}
 
-          {current === 2 &&
+          {current === 3 &&
             (profile ? (
-              <Impuestos co={co} profile={profile} list={list} base={base} onEdit={() => setStep(0)} canEdit={canEdit} />
+              <Impuestos
+                co={co}
+                profile={profile}
+                list={list}
+                base={base}
+                onEdit={() => setStep(0)}
+                canEdit={canEdit}
+                feOff={!!co.modules && !co.modules.includes("fe")}
+                onTurnOnFe={() => turnOn("fe")}
+                busy={busy}
+              />
             ) : (
               <p className="text-sm text-gray-600">Calculando tus impuestos…</p>
             ))}
@@ -527,6 +650,9 @@ function Impuestos({
   base,
   onEdit,
   canEdit,
+  feOff,
+  onTurnOnFe,
+  busy,
 }: {
   co: Company;
   profile: TaxProfile;
@@ -534,6 +660,9 @@ function Impuestos({
   base: string;
   onEdit: () => void;
   canEdit: boolean;
+  feOff: boolean;
+  onTurnOnFe: () => void;
+  busy: boolean;
 }) {
   const fe = eInvoicing(profile);
   const digit = co.nit.split("-")[0].replace(/\D/g, "").slice(-1);
@@ -546,7 +675,7 @@ function Impuestos({
     <>
       <section className="sc-card" aria-labelledby="pt-3">
         <h2 className="sc-h2" id="pt-3">
-          3 · Tus impuestos
+          4 · Tus impuestos
         </h2>
         <p className="text-sm text-gray-600">Esto declaras y así vence para tu NIT</p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -603,10 +732,24 @@ function Impuestos({
           <StatusTag status={fe.required ? "partial" : "open"}>{fe.required ? "Obligada a facturar electrónicamente" : "No obligada"}</StatusTag>
         </div>
         <p className="mt-2 text-sm">{fe.reason}</p>
-        <Link className="sc-btn mt-3" href={`${base}/facturacion-electronica`}>
-          <Icon name="receipt" size={16} />
-          {fe.required ? "Configurar facturación electrónica" : "Facturar electrónicamente de todas formas"}
-        </Link>
+        {fe.required && feOff ? (
+          <>
+            <p className="sc-alert mt-3" data-tone="warn">
+              En Tu panel tienes apagada la facturación electrónica. Actívala para emitir tus facturas como pide la DIAN.
+            </p>
+            {canEdit && (
+              <button type="button" className="sc-btn-primary mt-3" disabled={busy} onClick={onTurnOnFe}>
+                <Icon name="receipt" size={16} />
+                {busy ? "Activando…" : "Activar facturación electrónica"}
+              </button>
+            )}
+          </>
+        ) : (
+          <Link className="sc-btn mt-3" href={`${base}/facturacion-electronica`}>
+            <Icon name="receipt" size={16} />
+            {fe.required ? "Configurar facturación electrónica" : "Facturar electrónicamente de todas formas"}
+          </Link>
+        )}
       </section>
       <div className="flex justify-end">
         <Link className="sc-btn-primary" href={co.setup_completed ? base : `${base}/setup`}>

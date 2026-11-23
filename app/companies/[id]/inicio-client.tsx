@@ -21,6 +21,7 @@ import Link from "next/link";
 import { ChartCard, GroupedColumns, INCOME_EXPENSE } from "@/components/charts";
 import { Icon } from "@/components/icons";
 import { EventsCard, IndicatorsCard, PanelHeader, SummaryStrip } from "@/components/panel";
+import { activeModules, type ModuleKey } from "@/lib/modules";
 
 type Month = { month: string; income: number; expenses: number; costs: number };
 type Account = { id: string; name: string; kind: string; balance: number };
@@ -34,6 +35,8 @@ export default function InicioClient({ companyId }: { companyId: string }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [events, setEvents] = useState<PanelEvent[]>([]);
   const [dues, setDues] = useState<PanelEvent[]>([]);
+  // Módulos encendidos en Tu panel: los avisos de los apagados no se muestran
+  const [mods, setMods] = useState<Set<ModuleKey> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const today = todayBogota();
@@ -47,7 +50,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes, dueRes, apRes, stockRes, taxPaidRes] = await Promise.all([
         supabase
           .from("companies")
-          .select("name, nit, setup_completed, vat_responsible, vat_period, person_type, rut_responsibilities, municipality_name, tax_profile_completed_at")
+          .select("name, nit, setup_completed, vat_responsible, vat_period, person_type, rut_responsibilities, municipality_name, tax_profile_completed_at, modules")
           .eq("id", companyId)
           .single(),
         supabase.rpc("monthly_results", { p_company_id: companyId, p_months: 6 }),
@@ -75,6 +78,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
         return;
       }
       const comp = compRes.data as { name: string; nit: string; setup_completed: boolean };
+      const on = activeModules((compRes.data as { modules: string[] | null }).modules);
       const balances = new Map(
         ((tbRes.data ?? []) as { account_id: string; balance: number }[]).map((r) => [r.account_id, Number(r.balance)]),
       );
@@ -85,15 +89,15 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       const ev: PanelEvent[] = [];
       if (!comp.setup_completed) {
         ev.push({ key: "setup", when: "Pendiente", title: "Configuración inicial", detail: "Registra tus cuentas y saldos de arranque", href: `${base}/setup`, tone: "warn" });
-      } else if ((todayRes.data ?? []).length === 0) {
+      } else if ((todayRes.data ?? []).length === 0 && on.has("tesoreria")) {
         ev.push({ key: "today", when: "Hoy", title: "Movimientos del día", detail: "Aún no registras entradas ni salidas de hoy", href: `${base}/treasury`, tone: "warn" });
       }
       const drafts = (draftsRes.data ?? []).length;
-      if (drafts > 0) {
+      if (drafts > 0 && on.has("contabilidad")) {
         ev.push({ key: "drafts", when: "Pendiente", title: `${drafts} asiento(s) en borrador`, detail: "No cuentan en los reportes hasta que los contabilices", href: `${base}/entries` });
       }
       const due = (dueRes.data ?? []).map((i) => Number(i.net_total) - Number(i.paid)).filter((v) => v > 0);
-      if (due.length > 0) {
+      if (due.length > 0 && on.has("ventas")) {
         ev.push({
           key: "cartera",
           when: "Pendiente",
@@ -109,7 +113,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
         .filter((i) => i.open > 0);
       const apLate = ap.filter((i) => i.due < today);
       const apSoon = ap.filter((i) => i.due >= today);
-      if (apLate.length > 0) {
+      if (apLate.length > 0 && on.has("compras")) {
         ev.push({
           key: "ap-late",
           when: "Vencido",
@@ -119,7 +123,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
           tone: "warn",
         });
       }
-      if (apSoon.length > 0) {
+      if (apSoon.length > 0 && on.has("compras")) {
         ev.push({ key: "ap-soon", when: "Próximos 7 días", title: `${apSoon.length} pago(s) a proveedores`, detail: `${money(apSoon.reduce((a, b) => a + b.open, 0))} por pagar`, href: `${base}/compras` });
       }
       // Inventario en el mínimo
@@ -127,7 +131,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
         const it = Array.isArray(p0.inventory_items) ? p0.inventory_items[0] : p0.inventory_items;
         return Number(it?.quantity ?? 0) <= Number(p0.min_stock);
       });
-      if (low.length > 0) {
+      if (low.length > 0 && on.has("inventario")) {
         ev.push({
           key: "stock",
           when: "Reponer",
@@ -151,10 +155,12 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       const prevMonth = monthPeriod(addDays(`${today.slice(0, 7)}-01`, -1));
       const y = Number(today.slice(0, 4));
       const lastVat = [...vatPeriods(y - 1, cd.vat_period ?? "cuatrimestral"), ...vatPeriods(y, cd.vat_period ?? "cuatrimestral")].filter((x) => x.to < today).pop();
-      const asks = [
-        !paidTax.has(`retencion-${prevMonth.from}`) ? { ...prevMonth, tax: "retencion", label: `Retención en la fuente de ${prevMonth.label}` } : null,
-        cd.vat_responsible !== false && lastVat && !paidTax.has(`iva-${lastVat.from}`) ? { ...lastVat, tax: "iva", label: `IVA ${lastVat.label}` } : null,
-      ].filter((x) => x !== null);
+      const asks = on.has("impuestos")
+        ? [
+            !paidTax.has(`retencion-${prevMonth.from}`) ? { ...prevMonth, tax: "retencion", label: `Retención en la fuente de ${prevMonth.label}` } : null,
+            cd.vat_responsible !== false && lastVat && !paidTax.has(`iva-${lastVat.from}`) ? { ...lastVat, tax: "iva", label: `IVA ${lastVat.label}` } : null,
+          ].filter((x) => x !== null)
+        : [];
       const sums = await Promise.all(asks.map((t) => supabase.rpc("tax_summary", { p_company_id: companyId, p_tax: t.tax, p_from: t.from, p_to: t.to })));
       if (!active) return;
       asks.forEach((t, i) => {
@@ -166,7 +172,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       });
 
       const activeEmp = (empRes.data ?? []).filter((e) => e.hire_date <= today && (!e.termination_date || e.termination_date >= today)).length;
-      if (activeEmp > 0) {
+      if (activeEmp > 0 && on.has("nomina")) {
         const per = (setRes.data?.periodicity as Periodicity | undefined) ?? "mensual";
         const lastEnd = lastRunRes.data?.[0]?.period_end as string | undefined;
         const next = lastEnd ? periodAfter(lastEnd, per) : periodContaining(today, per);
@@ -183,6 +189,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       }
 
       setCompany(comp);
+      setMods(on);
       const prof = compRes.data as {
         nit: string;
         person_type: PersonType;
@@ -245,10 +252,12 @@ export default function InicioClient({ companyId }: { companyId: string }) {
             name={company.name}
             subtitle="Aquí ves el resumen de tu empresa, sus reportes y accesos rápidos."
             actions={
-              <Link href={`/companies/${companyId}/treasury`} className="sc-btn-primary">
-                <Icon name="plus" size={18} />
-                Registrar movimiento
-              </Link>
+              mods && !mods.has("tesoreria") ? undefined : (
+                <Link href={`/companies/${companyId}/treasury`} className="sc-btn-primary">
+                  <Icon name="plus" size={18} />
+                  Registrar movimiento
+                </Link>
+              )
             }
           />
 
@@ -321,7 +330,9 @@ export default function InicioClient({ companyId }: { companyId: string }) {
                   { label: "UVT", sub: `Unidad de valor tributario · ${p.year}`, value: money(p.uvt) },
                 ]}
               />
-              <EventsCard title="Tus próximos vencimientos" events={dues} empty="No tienes vencimientos próximos." />
+              {(!mods || mods.has("impuestos") || dues.some((d) => d.key === "perfil")) && (
+                <EventsCard title="Tus próximos vencimientos" events={dues} empty="No tienes vencimientos próximos." />
+              )}
               <EventsCard title="Pendientes y eventos" events={events} empty="Todo al día." />
             </div>
           </div>

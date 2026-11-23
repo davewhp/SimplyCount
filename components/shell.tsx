@@ -12,40 +12,72 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
 import { money } from "@/lib/format";
 import { shortDay } from "@/lib/tax/calendar";
+import {
+  MODULE_KEYS,
+  PANEL_EVENT,
+  activeModules,
+  moduleDef,
+  moduleOfPath,
+  normalizeModules,
+  notifyPanelChanged,
+  showsProductos,
+  showsTerceros,
+  type ModuleKey,
+  type PersonKind,
+} from "@/lib/modules";
 
 type NavItem = { label: string; path: string; icon: IconName } | { group: string };
+// mod: módulo de Tu panel al que pertenece; uses: aparece si algún módulo encendido usa terceros o productos
+type MenuEntry = { label: string; path: string; icon: IconName; mod?: ModuleKey; uses?: "terceros" | "productos" } | { group: string };
+type Panel = { companyId: string; modules: string[] | null; person: PersonKind };
 type Tab = { label: string; href: string; icon: IconName; exact?: boolean };
 type Company = { id: string; name: string; setup_completed: boolean };
 type Pending = { key: string; title: string; detail: string; href: string; tone?: "warn" };
 
-// Menú de la empresa agrupado, para que no crezca desordenado con cada módulo
-function companyItems(companyId: string): NavItem[] {
+// Menú de la empresa agrupado, para que no crezca desordenado con cada módulo. Solo muestra los módulos
+// encendidos en Tu panel (mientras carga, o en empresas de antes, todo).
+function companyItems(companyId: string, active: Set<ModuleKey> | null): NavItem[] {
   const base = `/companies/${companyId}`;
-  return [
+  const entries: MenuEntry[] = [
     { label: "Inicio", path: base, icon: "home" },
-    { label: "Rentabilidad", path: `${base}/rentabilidad`, icon: "percent" },
+    { label: "Rentabilidad", path: `${base}/rentabilidad`, icon: "percent", mod: "rentabilidad" },
     { group: "Tu negocio" },
-    { label: "Ventas", path: `${base}/ventas`, icon: "cart" },
-    { label: "Compras y gastos", path: `${base}/compras`, icon: "file" },
-    { label: "Inventario", path: `${base}/inventario`, icon: "box" },
-    { label: "Tesorería", path: `${base}/treasury`, icon: "bank" },
-    { label: "Nómina", path: `${base}/nomina`, icon: "briefcase" },
-    { label: "Terceros", path: `${base}/terceros`, icon: "contacts" },
-    { label: "Productos y servicios", path: `${base}/productos`, icon: "bars" },
+    { label: "Ventas", path: `${base}/ventas`, icon: "cart", mod: "ventas" },
+    { label: "Compras y gastos", path: `${base}/compras`, icon: "file", mod: "compras" },
+    { label: "Inventario", path: `${base}/inventario`, icon: "box", mod: "inventario" },
+    { label: "Tesorería", path: `${base}/treasury`, icon: "bank", mod: "tesoreria" },
+    { label: "Nómina", path: `${base}/nomina`, icon: "briefcase", mod: "nomina" },
+    { label: "Terceros", path: `${base}/terceros`, icon: "contacts", uses: "terceros" },
+    { label: "Productos y servicios", path: `${base}/productos`, icon: "bars", uses: "productos" },
     { group: "Contabilidad" },
-    { label: "Impuestos", path: `${base}/impuestos`, icon: "scale" },
-    { label: "Cierre de mes", path: `${base}/cierre`, icon: "calendar" },
-    { label: "Asientos", path: `${base}/entries`, icon: "book" },
-    { label: "Balance de prueba y mayor", path: `${base}/reports`, icon: "pie" },
-    { label: "Estados financieros", path: `${base}/estados`, icon: "trend" },
-    { label: "Conciliación bancaria", path: `${base}/conciliacion`, icon: "swap" },
-    { label: "Saldos iniciales", path: `${base}/saldos-iniciales`, icon: "flag" },
+    { label: "Impuestos", path: `${base}/impuestos`, icon: "scale", mod: "impuestos" },
+    { label: "Cierre de mes", path: `${base}/cierre`, icon: "calendar", mod: "contabilidad" },
+    { label: "Asientos", path: `${base}/entries`, icon: "book", mod: "contabilidad" },
+    { label: "Balance de prueba y mayor", path: `${base}/reports`, icon: "pie", mod: "contabilidad" },
+    { label: "Estados financieros", path: `${base}/estados`, icon: "trend", mod: "contabilidad" },
+    { label: "Conciliación bancaria", path: `${base}/conciliacion`, icon: "swap", mod: "conciliacion" },
+    { label: "Saldos iniciales", path: `${base}/saldos-iniciales`, icon: "flag", mod: "contabilidad" },
     { group: "Empresa" },
     { label: "Perfil tributario", path: `${base}/perfil-tributario`, icon: "building" },
+    { label: "Tu panel", path: `${base}/panel`, icon: "grid" },
     { label: "Usuarios de la empresa", path: `${base}/miembros`, icon: "people" },
-    { label: "Facturación electrónica", path: `${base}/facturacion-electronica`, icon: "receipt" },
+    { label: "Facturación electrónica", path: `${base}/facturacion-electronica`, icon: "receipt", mod: "fe" },
     { label: "Configuración inicial", path: `${base}/setup`, icon: "sliders" },
   ];
+  const on = active ?? new Set(MODULE_KEYS);
+  const visible = entries.filter((e) => {
+    if ("group" in e) return true;
+    if (e.mod) return on.has(e.mod);
+    if (e.uses === "terceros") return showsTerceros(on);
+    if (e.uses === "productos") return showsProductos(on);
+    return true;
+  });
+  // Un grupo que quedó vacío no se muestra
+  const items: NavItem[] = visible
+    .filter((e, i) => !("group" in e) || (i + 1 < visible.length && !("group" in visible[i + 1])))
+    .map((e) => ("group" in e ? e : { label: e.label, path: e.path, icon: e.icon }));
+  if (on.size < MODULE_KEYS.length) items.push({ label: "Agregar módulos", path: `${base}/panel#agregar`, icon: "plus" });
+  return items;
 }
 
 const GLOBAL_ITEMS: NavItem[] = [
@@ -140,6 +172,7 @@ const SECTION_ICONS: [string, IconName][] = [
   ["/miembros", "people"],
   ["/facturacion-electronica", "receipt"],
   ["/perfil-tributario", "building"],
+  ["/panel", "grid"],
   ["/setup", "sliders"],
 ];
 
@@ -338,6 +371,14 @@ export default function Shell({
   const [pendingLoaded, setPendingLoaded] = useState(false);
   // Perfil tributario: hay 5 días para completarlo; después la empresa queda en pausa hasta completarlo
   const [taxGate, setTaxGate] = useState<{ blocked: boolean; daysLeft: number; dueDay: string } | null>(null);
+  // Módulos de Tu panel de la empresa abierta; se vuelven a leer cuando alguien los guarda
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelTick, setPanelTick] = useState(0);
+  useEffect(() => {
+    const onChange = () => setPanelTick((n) => n + 1);
+    window.addEventListener(PANEL_EVENT, onChange);
+    return () => window.removeEventListener(PANEL_EVENT, onChange);
+  }, []);
 
   // Empresas del usuario, su correo y su rol en la empresa abierta
   useEffect(() => {
@@ -375,7 +416,11 @@ export default function Shell({
       const base = `/companies/${companyId}`;
       const today = todayBogota();
       const [compRes, draftsRes, dueRes, payRes, stockRes] = await Promise.all([
-        supabase.from("companies").select("setup_completed, tax_profile_completed_at, tax_profile_due_at").eq("id", companyId).maybeSingle(),
+        supabase
+          .from("companies")
+          .select("setup_completed, tax_profile_completed_at, tax_profile_due_at, modules, person_type")
+          .eq("id", companyId)
+          .maybeSingle(),
         supabase.from("journal_entries").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("status", "draft"),
         supabase.from("sales_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
         supabase.from("purchase_invoices").select("net_total, paid").eq("company_id", companyId).eq("status", "posted").lt("due_date", today),
@@ -383,7 +428,16 @@ export default function Shell({
       ]);
       if (!active) return;
       const list: Pending[] = [];
-      const tax = compRes.data as { setup_completed: boolean; tax_profile_completed_at: string | null; tax_profile_due_at: string | null } | null;
+      const tax = compRes.data as {
+        setup_completed: boolean;
+        tax_profile_completed_at: string | null;
+        tax_profile_due_at: string | null;
+        modules: string[] | null;
+        person_type: PersonKind;
+      } | null;
+      if (tax) setPanel({ companyId, modules: tax.modules, person: tax.person_type });
+      // Los avisos de un módulo apagado no se muestran
+      const on = activeModules(tax?.modules);
       if (tax && !tax.tax_profile_completed_at && tax.tax_profile_due_at) {
         const dueDay = new Date(tax.tax_profile_due_at).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
         const daysLeft = Math.ceil((new Date(tax.tax_profile_due_at).getTime() - Date.now()) / 86_400_000);
@@ -402,7 +456,7 @@ export default function Shell({
         list.push({ key: "setup", title: "Configuración inicial", detail: "Registra tus cuentas y saldos de arranque", href: `${base}/setup`, tone: "warn" });
       }
       const due = (dueRes.data ?? []).map((i) => Number(i.net_total) - Number(i.paid)).filter((v) => v > 0);
-      if (due.length > 0) {
+      if (due.length > 0 && on.has("ventas")) {
         list.push({
           key: "cartera",
           title: `${due.length} factura${due.length === 1 ? "" : "s"} vencida${due.length === 1 ? "" : "s"}`,
@@ -412,7 +466,7 @@ export default function Shell({
         });
       }
       const owe = (payRes.data ?? []).map((i) => Number(i.net_total) - Number(i.paid)).filter((v) => v > 0);
-      if (owe.length > 0) {
+      if (owe.length > 0 && on.has("compras")) {
         list.push({
           key: "porpagar",
           title: `${owe.length} factura${owe.length === 1 ? "" : "s"} de proveedor vencida${owe.length === 1 ? "" : "s"}`,
@@ -425,7 +479,7 @@ export default function Shell({
         const it = Array.isArray(p.inventory_items) ? p.inventory_items[0] : p.inventory_items;
         return Number(p.min_stock) > 0 && Number(it?.quantity ?? 0) <= Number(p.min_stock);
       });
-      if (low.length > 0) {
+      if (low.length > 0 && on.has("inventario")) {
         list.push({
           key: "stock",
           title: `${low.length} producto${low.length === 1 ? "" : "s"} con poco inventario`,
@@ -434,7 +488,7 @@ export default function Shell({
         });
       }
       const drafts = draftsRes.count ?? 0;
-      if (drafts > 0) {
+      if (drafts > 0 && on.has("contabilidad")) {
         list.push({
           key: "drafts",
           title: `${drafts} asiento${drafts === 1 ? "" : "s"} en borrador`,
@@ -448,7 +502,7 @@ export default function Shell({
     return () => {
       active = false;
     };
-  }, [companyId, pathname]);
+  }, [companyId, pathname, panelTick]);
 
   // Al navegar se cierra el cajón del celular
   const [lastPath, setLastPath] = useState(pathname);
@@ -457,8 +511,13 @@ export default function Shell({
     setMenuOpen(false);
   }
 
-  const items: NavItem[] = companyId ? companyItems(companyId) : GLOBAL_ITEMS;
   const companyBase = companyId ? `/companies/${companyId}` : "";
+  const panelHere = panel && panel.companyId === companyId ? panel : null;
+  const active = panelHere ? activeModules(panelHere.modules) : null;
+  const items: NavItem[] = companyId ? companyItems(companyId, active) : GLOBAL_ITEMS;
+  // Página de un módulo apagado (por ejemplo, desde un enlace guardado)
+  const pageModule = companyId ? moduleOfPath(pathname.slice(companyBase.length)) : null;
+  const moduleOff = !!(panelHere && panelHere.modules && pageModule && active && !active.has(pageModule));
   const onProfile = !!companyId && pathname.startsWith(`${companyBase}/perfil-tributario`);
   const gateOpen = !!taxGate?.blocked && !onProfile && !pathname.startsWith(`${companyBase}/miembros`);
   const tabs = moduleTabs(companyId, pathname);
@@ -543,6 +602,14 @@ export default function Shell({
         </header>
         {gateOpen ? (
           <TaxProfileGate base={companyBase} canEdit={role === "owner" || role === "accountant"} />
+        ) : moduleOff && panelHere && panelHere.modules && pageModule && companyId ? (
+          <ModuleOffGate
+            companyId={companyId}
+            mod={pageModule}
+            modules={panelHere.modules}
+            person={panelHere.person}
+            canEdit={role === "owner" || role === "accountant"}
+          />
         ) : (
           <>
             {taxGate && !taxGate.blocked && !onProfile && (
@@ -586,6 +653,66 @@ function TaxProfileGate({ base, canEdit }: { base: string; canEdit: boolean }) {
         )}
         <Link href={`${base}/miembros`} className="sc-link-btn">
           Invitar a mi contador
+        </Link>
+      </section>
+    </main>
+  );
+}
+
+// Un módulo apagado en Tu panel: no se borra nada, solo no aparece; el dueño o el contador lo activan aquí mismo
+function ModuleOffGate({
+  companyId,
+  mod,
+  modules,
+  person,
+  canEdit,
+}: {
+  companyId: string;
+  mod: ModuleKey;
+  modules: string[];
+  person: PersonKind;
+  canEdit: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const def = moduleDef(mod);
+
+  async function activate() {
+    setBusy(true);
+    setError(null);
+    const { error: e } = await createSupabaseBrowserClient().rpc("set_company_modules", {
+      p_company_id: companyId,
+      p_modules: normalizeModules([...modules, mod], person),
+    });
+    setBusy(false);
+    if (e) return setError(e.message);
+    notifyPanelChanged();
+  }
+
+  return (
+    <main className="sc-page">
+      <section className="sc-card sc-gate">
+        <span className="sc-gate-icon" aria-hidden="true">
+          <Icon name={def.icon} size={28} />
+        </span>
+        <h1 className="sc-h2">El módulo {def.name} está apagado</h1>
+        <p className="text-sm text-gray-600">
+          Esta empresa no lo usa, por eso no aparece en el menú. Lo que ya tenía guardado sigue ahí: al activarlo vuelve a aparecer todo.
+        </p>
+        {error && (
+          <p className="sc-alert" data-tone="warn" role="alert">
+            {error}
+          </p>
+        )}
+        {canEdit ? (
+          <button type="button" className="sc-btn-primary" disabled={busy} onClick={activate}>
+            {busy ? "Activando…" : `Activar ${def.name}`}
+          </button>
+        ) : (
+          <p className="sc-alert">Pídele al dueño o al contador de la empresa que lo active en Tu panel.</p>
+        )}
+        <Link href={`/companies/${companyId}/panel`} className="sc-link-btn">
+          Ver Tu panel
         </Link>
       </section>
     </main>
