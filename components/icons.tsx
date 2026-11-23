@@ -27,6 +27,7 @@ const PATHS = {
   updown: "M8 9.5l4-4 4 4M8 14.5l4 4 4-4",
   "arrow-right": "M5 12h14M13 6l6 6-6 6",
   trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  percent: "M19 5 5 19M9 6.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
   calendar: "M7 3v3M17 3v3M4 9h16M5 5h14v15H5z",
   plus: "M12 5v14M5 12h14",
   up: "M12 19V5M6 11l6-6 6 6",

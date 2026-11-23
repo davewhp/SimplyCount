@@ -556,8 +556,8 @@ function Impuestos({
             </span>
           ))}
         </div>
-        <div className="sc-table-wrap mt-3">
-          <table className="sc-table">
+        <div className="sc-table-box mt-3">
+          <table className="w-full text-sm">
             <thead>
               <tr>
                 <th>Impuesto</th>

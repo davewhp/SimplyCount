@@ -23,6 +23,7 @@ function companyItems(companyId: string): NavItem[] {
   const base = `/companies/${companyId}`;
   return [
     { label: "Inicio", path: base, icon: "home" },
+    { label: "Rentabilidad", path: `${base}/rentabilidad`, icon: "percent" },
     { group: "Tu negocio" },
     { label: "Ventas", path: `${base}/ventas`, icon: "cart" },
     { label: "Compras y gastos", path: `${base}/compras`, icon: "file" },
@@ -56,6 +57,16 @@ const GLOBAL_ITEMS: NavItem[] = [
 function moduleTabs(companyId: string | undefined, pathname: string): { label: string; tabs: Tab[] } | null {
   if (!companyId) return null;
   const base = `/companies/${companyId}`;
+  if (pathname.startsWith(`${base}/rentabilidad`)) {
+    return {
+      label: "Rentabilidad",
+      tabs: [
+        { label: "Resumen", href: `${base}/rentabilidad`, icon: "percent", exact: true },
+        { label: "Por producto", href: `${base}/rentabilidad/productos`, icon: "box" },
+        { label: "Por cliente", href: `${base}/rentabilidad/clientes`, icon: "people" },
+      ],
+    };
+  }
   if (pathname.startsWith(`${base}/ventas`)) {
     return {
       label: "Ventas",
@@ -103,6 +114,7 @@ function moduleTabs(companyId: string | undefined, pathname: string): { label: s
 
 // Ícono que acompaña el título de cada página
 const SECTION_ICONS: [string, IconName][] = [
+  ["/rentabilidad", "percent"],
   ["/ventas/facturas", "file"],
   ["/ventas/cobros", "coins"],
   ["/ventas/cartera", "clock"],

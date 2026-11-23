@@ -7,6 +7,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { PLAN } from "@/lib/planes";
 import { money } from "@/lib/format";
 import EmptyState from "@/components/empty-state";
+import CompanyProfitability from "@/components/company-profitability";
 
 type Company = { id: string; name: string; nit: string; setup_completed: boolean; tax_profile_completed_at: string | null };
 
@@ -97,7 +98,7 @@ export default function DashboardPage() {
 
 
   return (
-    <main className="sc-page gap-6">
+    <main className="sc-page sc-page-wide gap-6">
       <header className="sc-hero">
         <h1>Mis empresas</h1>
         {email && <p>Sesión: {email}</p>}
@@ -116,6 +117,8 @@ export default function DashboardPage() {
           )}
         </section>
       )}
+
+      <CompanyProfitability companies={companies} />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl">Empresas</h2>

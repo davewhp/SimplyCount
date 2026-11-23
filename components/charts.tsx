@@ -13,7 +13,7 @@ export const AGING_RAMP = ["#465bff", "#f3a0a5", "#ec7b82", "#e0565f", "#c23b43"
 const GRID = "#eef1f6";
 const AXIS = "#5b6478";
 
-function useWidth<T extends HTMLElement>() {
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
