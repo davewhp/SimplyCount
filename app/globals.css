@@ -131,7 +131,7 @@ input[type="radio"] {
 }
 .sc-btn-tonal {
   background: var(--sc-indigo-50);
-  color: #2f3fc4;
+  color: #141413;
 }
 .sc-btn-tonal:hover:not(:disabled) {
   background: var(--sc-indigo-100);
@@ -825,7 +825,7 @@ td.is-warn {
   position: relative;
   min-height: 100vh;
   background:
-    linear-gradient(180deg, rgba(18, 28, 61, 0.7) 0%, rgba(18, 28, 61, 0.84) 55%, rgba(18, 28, 61, 0.94) 100%),
+    linear-gradient(180deg, rgba(20, 20, 19, 0.7) 0%, rgba(20, 20, 19, 0.84) 55%, rgba(20, 20, 19, 0.94) 100%),
     url("/login-fondo.jpg") center / cover no-repeat,
     var(--sc-navy);
   display: flex;
@@ -852,7 +852,7 @@ td.is-warn {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #9ee8d6;
+  color: #d6d2c4;
 }
 .sc-login-logo {
   display: grid;
@@ -872,7 +872,7 @@ td.is-warn {
   align-items: flex-start;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--sc-r-lg);
-  background: rgba(18, 28, 61, 0.55);
+  background: rgba(20, 20, 19, 0.55);
   backdrop-filter: blur(6px);
   color: #e3e8f0;
   padding: 1rem 1.1rem;
@@ -1001,7 +1001,7 @@ form {
   transition: color 0.2s ease;
 }
 .sc-login-link:hover {
-  color: #2f3fc4;
+  color: #141413;
 }
 /* Restablecer la contraseña */
 .sc-login-forgot {
@@ -1803,7 +1803,7 @@ header.sc-head-row > :first-child,
   padding: 0.3rem 0.75rem;
   border-radius: var(--sc-r-sm);
   background: var(--sc-indigo-50);
-  color: #2f3fc4;
+  color: #141413;
   font-size: 0.8rem;
   font-weight: 600;
   text-decoration: none;
@@ -2245,7 +2245,7 @@ tbody tr.sc-detail-row:hover > td {
   font-weight: 600;
 }
 .sc-totals .is-net > span:last-child {
-  color: #2f3fc4;
+  color: #141413;
   font-size: 1.6rem;
   font-weight: 800;
   letter-spacing: -0.015em;
