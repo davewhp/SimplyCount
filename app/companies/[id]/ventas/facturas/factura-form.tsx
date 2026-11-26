@@ -7,12 +7,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
-import { paramsFor } from "@/lib/payroll/params";
+import { NO_TAX, missingMessage, ratePct, retentionOn } from "@/lib/tax/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
 import { todayBogota } from "@/lib/payroll/dates";
 import {
   NO_RETENTIONS,
   VAT_OPTIONS,
-  WITHHOLDING,
   addDays,
   calculateInvoice,
   invoiceEntry,
@@ -92,6 +92,7 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
   const [showEntry, setShowEntry] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { table: taxTable, error: taxError } = useTaxTable();
 
   async function fetchAll() {
     const supabase = createSupabaseBrowserClient();
@@ -179,7 +180,9 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
   }, [companyId, invoiceId]);
 
   const customer = customers.find((c) => c.id === terceroId) ?? null;
-  const uvt = paramsFor(ISO_OK(issueDate) ? issueDate : today).uvt;
+  // Bases y tarifas de retención vigentes en la fecha de la factura (parámetros tributarios)
+  const ret = taxTable ? retentionOn(taxTable, ISO_OK(issueDate) ? issueDate : today) : null;
+  const tax = ret?.tax ?? NO_TAX;
   const parsed: InvoiceLineInput[] = lines.map((l) => ({
     productId: l.productId || null,
     description: l.description,
@@ -191,12 +194,19 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
     discountPct: toNumber(l.discountPct),
     vat: l.vat,
   }));
-  const pre = calculateInvoice(parsed, NO_RETENTIONS, uvt);
+  const pre = calculateInvoice(parsed, NO_RETENTIONS, tax);
   const icaNumber = toNumber(icaRate);
   const effective: RetentionChoice = touched
     ? { ...choice, icaRate: icaNumber }
-    : suggestRetentions(customer ? { withholdsIncome: customer.withholds_income, responsibilities: customer.responsibilities } : null, pre.bases, pre.vat, uvt, icaNumber);
-  const calc = calculateInvoice(parsed, effective, uvt);
+    : suggestRetentions(customer ? { withholdsIncome: customer.withholds_income, responsibilities: customer.responsibilities } : null, pre.bases, pre.vat, tax, icaNumber);
+  const calc = calculateInvoice(parsed, effective, tax);
+  // Freno: sin la UVT o las reglas de la fecha no se guarda una factura con retención en la fuente
+  const taxBlock = taxError
+    ? `${taxError}. Vuelve a cargar la página.`
+    : ret && ret.missing.length > 0 && (effective.goods || effective.services || effective.fees)
+      ? `${missingMessage(ret.missing, ret.year)} Las facturas sin retención sí se pueden guardar.`
+      : null;
+  const taxWait = !taxTable || !!taxBlock;
   const dueDate = paymentForm === "contado" || !ISO_OK(issueDate) ? issueDate : addDays(issueDate, termDays);
   const entry = invoiceEntry(calc, customer?.name ?? "cliente");
 
@@ -248,6 +258,8 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
     if (lines.some((l) => !l.description.trim())) return setError("Cada línea necesita un producto o una descripción");
     if (calc.total <= 0) return setError("La factura no tiene valor");
     if (post && paymentForm === "contado" && !isOpening && !treasuryId) return setError("Elige la cuenta donde entró el dinero");
+    if (taxBlock) return setError(taxBlock);
+    if (!taxTable) return setError("Espera un momento: estamos cargando los valores tributarios");
     setSaving(true);
     const res = await saveSalesInvoice({
       companyId,
@@ -317,9 +329,9 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
 
   const retRows: { key: "goods" | "services" | "fees"; base: number; min: number; label: string; amount: number }[] = (
     [
-      { key: "goods", base: calc.bases.goods, min: calc.thresholds.goods, label: `Retención en la fuente · ${WITHHOLDING.compras.label}`, amount: calc.ret.goods },
-      { key: "services", base: calc.bases.services, min: calc.thresholds.services, label: `Retención en la fuente · ${WITHHOLDING.servicios.label}`, amount: calc.ret.services },
-      { key: "fees", base: calc.bases.fees, min: calc.thresholds.fees, label: `Retención en la fuente · ${WITHHOLDING.honorarios.label}`, amount: calc.ret.fees },
+      { key: "goods", base: calc.bases.goods, min: calc.thresholds.goods, label: `Retención en la fuente · compras ${ratePct(tax.rules.compras)}`, amount: calc.ret.goods },
+      { key: "services", base: calc.bases.services, min: calc.thresholds.services, label: `Retención en la fuente · servicios ${ratePct(tax.rules.servicios)}`, amount: calc.ret.services },
+      { key: "fees", base: calc.bases.fees, min: calc.thresholds.fees, label: `Retención en la fuente · honorarios ${ratePct(tax.rules.honorarios)}`, amount: calc.ret.fees },
     ] as const
   ).filter((r) => r.base > 0);
 
@@ -678,20 +690,30 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
               />
             </div>
             <div className="sc-from-wide mt-4 flex-col gap-2">
-              <button type="button" className="sc-btn-primary sc-btn-block" disabled={saving || !loaded} onClick={() => handleSave(true)}>
+              <button type="button" className="sc-btn-primary sc-btn-block" disabled={saving || !loaded || taxWait} onClick={() => handleSave(true)}>
                 {saving ? "Guardando..." : "Guardar y contabilizar"}
               </button>
-              <button type="button" className="sc-btn sc-btn-block" disabled={saving || !loaded} onClick={() => handleSave(false)}>
+              <button type="button" className="sc-btn sc-btn-block" disabled={saving || !loaded || taxWait} onClick={() => handleSave(false)}>
                 Guardar borrador
               </button>
               {error && <p className="text-sm text-red-700">{error}</p>}
             </div>
+            {taxBlock && (
+              <p className="sc-alert mt-3 text-sm" data-tone="warn" role="status">
+                {taxBlock}
+              </p>
+            )}
             <p className="sc-note mt-3">El valor a recibir es lo que queda por cobrar en la cartera.</p>
           </section>
         </aside>
       </div>
 
       {error && <p className="sc-below-wide text-red-700">{error}</p>}
+      {taxBlock && (
+        <p className="sc-below-wide sc-alert text-sm" data-tone="warn" role="status">
+          {taxBlock}
+        </p>
+      )}
 
       <section className="sc-paybar sc-below-wide" aria-label="Totales de la factura">
         <div className="sc-paybar-extra">
@@ -707,10 +729,10 @@ export default function FacturaForm({ companyId, invoiceId }: { companyId: strin
           <strong>{money(calc.net)}</strong>
         </div>
         <span className="sc-paybar-actions">
-          <button type="button" className="sc-btn" disabled={saving || !loaded} onClick={() => handleSave(false)}>
+          <button type="button" className="sc-btn" disabled={saving || !loaded || taxWait} onClick={() => handleSave(false)}>
             Guardar borrador
           </button>
-          <button type="button" className="sc-btn-primary" disabled={saving || !loaded} onClick={() => handleSave(true)}>
+          <button type="button" className="sc-btn-primary" disabled={saving || !loaded || taxWait} onClick={() => handleSave(true)}>
             {saving ? "Guardando..." : "Guardar y contabilizar"}
           </button>
         </span>

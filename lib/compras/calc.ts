@@ -1,18 +1,19 @@
 // Cálculos de las facturas de proveedor (compras y gastos). La base de datos vuelve a calcular
 // todo al guardar con las mismas reglas de redondeo (save_purchase_invoice).
 import { lineAmounts, vatRate, type EntryRow, type VatCode } from "@/lib/ventas/calc";
+import type { RetentionParams } from "@/lib/tax/params";
 
 export type PurchaseLineType = "inventario" | "gasto";
 export type PurchaseWithholding = "compras" | "servicios" | "honorarios" | "arrendamientos" | "ninguna";
 
-// Retención en la fuente que TÚ practicas al proveedor (Decreto 572 de 2025, vigente desde el
-// 1 de julio de 2026): compras 2,5 % desde 10 UVT, servicios 4 % desde 2 UVT, honorarios 11 % sin
-// base y arrendamiento de inmuebles 3,5 % desde 10 UVT.
-export const PURCHASE_WITHHOLDING: Record<Exclude<PurchaseWithholding, "ninguna">, { label: string; rateMil: number; baseUvt: number; account: string }> = {
-  compras: { label: "Compras 2,5 %", rateMil: 25, baseUvt: 10, account: "236540" },
-  servicios: { label: "Servicios 4 %", rateMil: 40, baseUvt: 2, account: "236525" },
-  honorarios: { label: "Honorarios 11 %", rateMil: 110, baseUvt: 0, account: "236515" },
-  arrendamientos: { label: "Arrendamientos 3,5 %", rateMil: 35, baseUvt: 10, account: "236530" },
+// Retención en la fuente que TÚ practicas al proveedor: nombre y cuenta del PUC de cada concepto.
+// Las bases (en UVT) y las tarifas vigentes en la fecha de la factura vienen de los parámetros
+// tributarios (lib/tax/params, retentionOn).
+export const PURCHASE_WITHHOLDING: Record<Exclude<PurchaseWithholding, "ninguna">, { label: string; account: string }> = {
+  compras: { label: "Compras", account: "236540" },
+  servicios: { label: "Servicios", account: "236525" },
+  honorarios: { label: "Honorarios", account: "236515" },
+  arrendamientos: { label: "Arrendamientos", account: "236530" },
 };
 export const PURCHASE_WITHHOLDING_OPTIONS: { code: PurchaseWithholding; label: string }[] = [
   { code: "compras", label: "Compras · 2,5 %" },
@@ -87,32 +88,32 @@ export type PurchaseCalc = {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-export function purchaseThresholds(uvt: number) {
+export function purchaseThresholds(tax: RetentionParams) {
   return {
-    goods: PURCHASE_WITHHOLDING.compras.baseUvt * uvt,
-    services: PURCHASE_WITHHOLDING.servicios.baseUvt * uvt,
-    fees: PURCHASE_WITHHOLDING.honorarios.baseUvt * uvt,
-    rent: PURCHASE_WITHHOLDING.arrendamientos.baseUvt * uvt,
+    goods: tax.rules.compras.baseUvt * tax.uvt,
+    services: tax.rules.servicios.baseUvt * tax.uvt,
+    fees: tax.rules.honorarios.baseUvt * tax.uvt,
+    rent: tax.rules.arrendamientos.baseUvt * tax.uvt,
   };
 }
 
-export function calculatePurchase(input: PurchaseLineInput[], choice: PurchaseRetChoice, uvt: number, vatDeductible = true): PurchaseCalc {
+export function calculatePurchase(input: PurchaseLineInput[], choice: PurchaseRetChoice, tax: RetentionParams, vatDeductible = true): PurchaseCalc {
   const lines = input.map((l) => {
     const a = lineAmounts(l);
     return { ...l, ...a, cost: a.base + (vatDeductible ? 0 : a.vatAmount) };
   });
   const baseOf = (w: PurchaseWithholding) => sum(lines.filter((l) => l.withholding === w).map((l) => l.base));
   const bases = { goods: baseOf("compras"), services: baseOf("servicios"), fees: baseOf("honorarios"), rent: baseOf("arrendamientos") };
-  const thresholds = purchaseThresholds(uvt);
+  const thresholds = purchaseThresholds(tax);
   const base = sum(lines.map((l) => l.base));
   const vat = sum(lines.map((l) => l.vatAmount));
   const pick = (on: boolean, b: number, min: number, rateMil: number) => (on && b > 0 && b >= min ? Math.round((b * rateMil) / 1000) : 0);
   const icaX = Math.round(Math.max(0, choice.icaRate || 0) * 1000);
   const ret = {
-    goods: pick(choice.goods, bases.goods, thresholds.goods, PURCHASE_WITHHOLDING.compras.rateMil),
-    services: pick(choice.services, bases.services, thresholds.services, PURCHASE_WITHHOLDING.servicios.rateMil),
-    fees: pick(choice.fees, bases.fees, thresholds.fees, PURCHASE_WITHHOLDING.honorarios.rateMil),
-    rent: pick(choice.rent, bases.rent, thresholds.rent, PURCHASE_WITHHOLDING.arrendamientos.rateMil),
+    goods: pick(choice.goods, bases.goods, thresholds.goods, tax.rules.compras.rateMil),
+    services: pick(choice.services, bases.services, thresholds.services, tax.rules.servicios.rateMil),
+    fees: pick(choice.fees, bases.fees, thresholds.fees, tax.rules.honorarios.rateMil),
+    rent: pick(choice.rent, bases.rent, thresholds.rent, tax.rules.arrendamientos.rateMil),
     vat: choice.vat ? Math.round((vat * PURCHASE_RETE_IVA_PCT) / 100) : 0,
     ica: choice.ica ? Math.round((base * icaX) / 1_000_000) : 0,
     total: 0,
@@ -150,13 +151,13 @@ export function suggestPurchaseRetentions(
   company: CompanyTax,
   bases: PurchaseCalc["bases"],
   vat: number,
-  uvt: number,
+  tax: RetentionParams,
   icaRate = 0,
 ): PurchaseRetChoice {
   if (!supplier || !company.withholdingAgent) return { ...NO_PURCHASE_RET, icaRate };
   // Autorretenedor (O-15) o régimen simple (O-47): no se le practica retención en la fuente
   const exempt = supplier.responsibilities.some((r) => r === "O-15" || r === "O-47");
-  const t = purchaseThresholds(uvt);
+  const t = purchaseThresholds(tax);
   return {
     goods: !exempt && bases.goods > 0 && bases.goods >= t.goods,
     services: !exempt && bases.services > 0 && bases.services >= t.services,

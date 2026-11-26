@@ -15,8 +15,11 @@ import {
   writeOffEntry,
   type InvoiceLineInput,
 } from "./calc";
+import { SEED_TAX_TABLE } from "../tax/fixtures";
+import { retentionOn } from "../tax/params";
 
-const UVT_2026 = 52374;
+// Reglas vigentes el 26 de noviembre de 2026 (Decreto 572: compras desde 10 UVT, servicios desde 2 UVT)
+const TAX_2026 = retentionOn(SEED_TAX_TABLE, "2026-11-26").tax;
 const line = (p: Partial<InvoiceLineInput>): InvoiceLineInput => ({
   productId: null,
   description: "x",
@@ -39,10 +42,10 @@ const FE1048 = [
 ];
 
 test("FE 1048: totales, IVA por tarifa y retenciones propuestas", () => {
-  const base = calculateInvoice(FE1048, suggestRetentions(null, { goods: 0, services: 0, fees: 0 }, 0, UVT_2026), UVT_2026);
-  const choice = suggestRetentions({ withholdsIncome: true, responsibilities: [] }, base.bases, base.vat, UVT_2026);
+  const base = calculateInvoice(FE1048, suggestRetentions(null, { goods: 0, services: 0, fees: 0 }, 0, TAX_2026), TAX_2026);
+  const choice = suggestRetentions({ withholdsIncome: true, responsibilities: [] }, base.bases, base.vat, TAX_2026);
   assert.deepEqual(choice, { goods: true, services: true, fees: false, vat: false, ica: false, icaRate: 0 });
-  const c = calculateInvoice(FE1048, choice, UVT_2026);
+  const c = calculateInvoice(FE1048, choice, TAX_2026);
   assert.equal(c.subtotal, 956400);
   assert.equal(c.discount, 24500);
   assert.equal(c.base, 931900);
@@ -57,7 +60,7 @@ test("FE 1048: totales, IVA por tarifa y retenciones propuestas", () => {
 });
 
 test("asiento de la factura: cuadra y usa las cuentas del diseño", () => {
-  const c = calculateInvoice(FE1048, { goods: true, services: true, fees: false, vat: false, ica: false, icaRate: 0 }, UVT_2026);
+  const c = calculateInvoice(FE1048, { goods: true, services: true, fees: false, vat: false, ica: false, icaRate: 0 }, TAX_2026);
   const rows = invoiceEntry(c, "Ferretería El Puerto SAS");
   assert.deepEqual(rows.map((r) => [r.code, r.debit - r.credit]), [
     ["130505", 1065017],
@@ -72,25 +75,25 @@ test("asiento de la factura: cuadra y usa las cuentas del diseño", () => {
 });
 
 test("bases mínimas en UVT: compras desde 10 y servicios desde 2", () => {
-  const goodsBelow = calculateInvoice([line({ unitPrice: 523739 })], { goods: true, services: true, fees: true, vat: false, ica: false, icaRate: 0 }, UVT_2026);
+  const goodsBelow = calculateInvoice([line({ unitPrice: 523739 })], { goods: true, services: true, fees: true, vat: false, ica: false, icaRate: 0 }, TAX_2026);
   assert.equal(goodsBelow.thresholds.goods, 523740);
   assert.equal(goodsBelow.ret.goods, 0);
-  const goodsAt = calculateInvoice([line({ unitPrice: 523740 })], { goods: true, services: false, fees: false, vat: false, ica: false, icaRate: 0 }, UVT_2026);
+  const goodsAt = calculateInvoice([line({ unitPrice: 523740 })], { goods: true, services: false, fees: false, vat: false, ica: false, icaRate: 0 }, TAX_2026);
   assert.equal(goodsAt.ret.goods, 13094); // 13.093,5 → 13.094
-  const servBelow = calculateInvoice([line({ kind: "servicio", withholding: "servicios", unitPrice: 104747 })], { goods: false, services: true, fees: false, vat: false, ica: false, icaRate: 0 }, UVT_2026);
+  const servBelow = calculateInvoice([line({ kind: "servicio", withholding: "servicios", unitPrice: 104747 })], { goods: false, services: true, fees: false, vat: false, ica: false, icaRate: 0 }, TAX_2026);
   assert.equal(servBelow.ret.services, 0);
-  const servAt = calculateInvoice([line({ kind: "servicio", withholding: "servicios", unitPrice: 104748 })], { goods: false, services: true, fees: false, vat: false, ica: false, icaRate: 0 }, UVT_2026);
+  const servAt = calculateInvoice([line({ kind: "servicio", withholding: "servicios", unitPrice: 104748 })], { goods: false, services: true, fees: false, vat: false, ica: false, icaRate: 0 }, TAX_2026);
   assert.equal(servAt.ret.services, 4190);
-  const fees = calculateInvoice([line({ kind: "servicio", withholding: "honorarios", unitPrice: 50000 })], { goods: false, services: false, fees: true, vat: false, ica: false, icaRate: 0 }, UVT_2026);
+  const fees = calculateInvoice([line({ kind: "servicio", withholding: "honorarios", unitPrice: 50000 })], { goods: false, services: false, fees: true, vat: false, ica: false, icaRate: 0 }, TAX_2026);
   assert.equal(fees.ret.fees, 5500);
 });
 
 test("ReteIVA para gran contribuyente y ReteICA por mil", () => {
   const ls = [line({ quantity: 4, unitPrice: 250000 })];
-  const pre = calculateInvoice(ls, { goods: false, services: false, fees: false, vat: false, ica: false, icaRate: 0 }, UVT_2026);
-  const choice = suggestRetentions({ withholdsIncome: true, responsibilities: ["O-13"] }, pre.bases, pre.vat, UVT_2026, 9.66);
+  const pre = calculateInvoice(ls, { goods: false, services: false, fees: false, vat: false, ica: false, icaRate: 0 }, TAX_2026);
+  const choice = suggestRetentions({ withholdsIncome: true, responsibilities: ["O-13"] }, pre.bases, pre.vat, TAX_2026, 9.66);
   assert.equal(choice.vat, true);
-  const c = calculateInvoice(ls, { ...choice, ica: true }, UVT_2026);
+  const c = calculateInvoice(ls, { ...choice, ica: true }, TAX_2026);
   assert.equal(c.ret.goods, 25000);
   assert.equal(c.ret.vat, 28500); // 15 % de 190.000
   assert.equal(c.ret.ica, 9660); // 9,66 por mil de 1.000.000

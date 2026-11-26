@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { compactMoney, money } from "@/lib/format";
 import { paramsFor } from "@/lib/payroll/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
 import {
   formatPeriod,
   formatPeriodShort,
@@ -43,7 +44,10 @@ export default function NominaClient({ companyId }: { companyId: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const today = todayBogota();
-  const p = paramsFor(today);
+  const { table: taxTable } = useTaxTable();
+  const p = taxTable ? paramsFor(today, taxTable) : null;
+  const yearValue = (key: "smmlv" | "aux_transporte" | "uvt", v: number) => (!p ? "…" : p.missing.includes(key) ? "Por confirmar" : money(v));
+  const year = today.slice(0, 4);
 
   useEffect(() => {
     let active = true;
@@ -211,10 +215,10 @@ export default function NominaClient({ companyId }: { companyId: string }) {
             <div className="sc-panel-col">
               <IndicatorsCard
                 items={[
-                  { label: "Salario mínimo", sub: String(p.year), value: money(p.smmlv) },
-                  { label: "Auxilio de transporte", sub: String(p.year), value: money(p.auxTransporte) },
-                  { label: "Salario integral mínimo", sub: `13 salarios mínimos · ${p.year}`, value: money(13 * p.smmlv) },
-                  { label: "UVT", sub: `Unidad de valor tributario · ${p.year}`, value: money(p.uvt) },
+                  { label: "Salario mínimo", sub: year, value: yearValue("smmlv", p?.smmlv ?? 0) },
+                  { label: "Auxilio de transporte", sub: year, value: yearValue("aux_transporte", p?.auxTransporte ?? 0) },
+                  { label: "Salario integral mínimo", sub: `13 salarios mínimos · ${year}`, value: yearValue("smmlv", 13 * (p?.smmlv ?? 0)) },
+                  { label: "UVT", sub: `Unidad de valor tributario · ${year}`, value: yearValue("uvt", p?.uvt ?? 0) },
                 ]}
               />
               <EventsCard events={events} empty="No tienes eventos próximos." />

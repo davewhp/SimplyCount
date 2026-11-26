@@ -92,3 +92,46 @@ export async function sendInvoiceEmail(opts: {
     text,
   });
 }
+
+// ¿Hay correo configurado? La tarea diaria solo intenta enviar si lo está.
+export function mailerConfigured(): boolean {
+  return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+// Aviso de la tarea diaria a los administradores de SimplyCount: novedades en las fuentes y
+// valores del año que faltan. No cambia nada: los valores se aprueban en la app.
+export async function sendTaxWatchEmail(opts: {
+  to: string[];
+  news: { title: string; url: string | null; source: string }[];
+  missing: { year: number; labels: string; urgent: boolean }[];
+}) {
+  const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+  const text = [
+    `Hola:`,
+    ``,
+    ...(opts.missing.length > 0
+      ? [
+          `Faltan valores tributarios por aprobar:`,
+          ...opts.missing.map((m) => `- ${m.year}: ${m.labels}${m.urgent ? " (urgente)" : ""}`),
+          `Mientras falten, SimplyCount no liquida nóminas ni guarda facturas con retención de ese año.`,
+          ``,
+        ]
+      : []),
+    ...(opts.news.length > 0
+      ? [`Novedades en las fuentes que vigilamos:`, ...opts.news.map((n) => `- ${n.title} (${n.source})${n.url ? `\n  ${n.url}` : ""}`), ``]
+      : []),
+    `Revisa y aprueba los valores en ${appUrl}/admin/parametros`,
+    ``,
+    `SimplyCount`,
+  ].join("\n");
+  const subject =
+    opts.missing.some((m) => m.urgent)
+      ? `SimplyCount: faltan valores tributarios de ${opts.missing.map((m) => m.year).join(" y ")}`
+      : `SimplyCount: cambios tributarios por revisar`;
+  await transporter().sendMail({
+    from: process.env.SMTP_FROM ?? `SimplyCount <${process.env.SMTP_USER}>`,
+    to: opts.to,
+    subject,
+    text,
+  });
+}

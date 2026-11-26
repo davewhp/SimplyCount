@@ -1,6 +1,6 @@
 // Motor de cálculo de nómina (Colombia). Funciones puras: misma entrada, mismo resultado.
 // Lo usa la pantalla para el cálculo en vivo y el servidor para guardar la liquidación.
-import { ARL_RATES, RATES, paramsFor, type EffectiveParams } from "./params";
+import { ARL_RATES, RATES, payrollBlock, type EffectiveParams } from "./params";
 
 export type OvertimeType = "HED" | "HEN" | "RN" | "RDF" | "HEDDF" | "HENDF" | "RNDF";
 
@@ -95,6 +95,8 @@ export type PayrollResult = {
   totalCost: number; // costo total para la empresa
   exonerated: boolean; // empleado exonerado de salud empleador, ICBF y SENA
   warnings: string[];
+  // Si faltan valores del año (salario mínimo, auxilio o UVT), el motivo; todo lo demás queda en cero
+  blocked: string | null;
 };
 
 const r = (x: number) => Math.round(x); // al peso
@@ -129,7 +131,7 @@ export function calculatePayroll(
   nov: Novelties,
   periodEnd: string,
   settings: { exonerated: boolean },
-  params: EffectiveParams = paramsFor(periodEnd),
+  params: EffectiveParams,
 ): PayrollResult {
   const p = params;
   const warnings: string[] = [];
@@ -137,9 +139,9 @@ export function calculatePayroll(
   const factor = days > 0 ? 30 / days : 0; // para llevar valores del periodo a su equivalente mensual
   const salary = nonNeg(emp.salary);
 
-  if (p.estimated) {
-    warnings.push(`No hay parámetros cargados para ${p.year}; se usaron los del último año disponible.`);
-  }
+  // Sin los valores del año no se calcula nada: un mínimo o un auxilio viejos liquidan mal
+  const blocked = payrollBlock(p);
+  if (blocked) return blockedResult(days, blocked);
   if (emp.integral && salary < 13 * p.smmlv) {
     warnings.push(`El salario integral mínimo es 13 salarios mínimos (${r(13 * p.smmlv).toLocaleString("es-CO")}).`);
   }
@@ -255,6 +257,46 @@ export function calculatePayroll(
     totalCost: totalEarned + employerTotal + provisionsTotal,
     exonerated,
     warnings,
+    blocked: null,
+  };
+}
+
+function blockedResult(days: number, blocked: string): PayrollResult {
+  return {
+    days,
+    basicPay: 0,
+    transportAid: 0,
+    overtimePay: 0,
+    overtimeDetail: {},
+    commissions: 0,
+    salaryBonus: 0,
+    nonSalaryPay: 0,
+    totalEarned: 0,
+    ibc: 0,
+    healthEmployee: 0,
+    pensionEmployee: 0,
+    fsp: 0,
+    withholding: 0,
+    withholdingCalculated: 0,
+    otherDeductions: 0,
+    totalDeductions: 0,
+    netPay: 0,
+    healthEmployer: 0,
+    pensionEmployer: 0,
+    arl: 0,
+    ccf: 0,
+    icbf: 0,
+    sena: 0,
+    employerTotal: 0,
+    severance: 0,
+    severanceInterest: 0,
+    serviceBonus: 0,
+    vacation: 0,
+    provisionsTotal: 0,
+    totalCost: 0,
+    exonerated: false,
+    warnings: [],
+    blocked,
   };
 }
 

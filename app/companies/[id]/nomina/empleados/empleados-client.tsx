@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { paramsFor } from "@/lib/payroll/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
 import { todayBogota } from "@/lib/payroll/dates";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
@@ -86,8 +87,11 @@ export default function EmpleadosClient({ companyId }: { companyId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const p = paramsFor(todayBogota());
+  const { table: taxTable } = useTaxTable();
+  const p = taxTable ? paramsFor(todayBogota(), taxTable) : null;
   const today = todayBogota();
+  // Salario mínimo del año, si ya está aprobado
+  const smmlv = p && !p.missing.includes("smmlv") ? p.smmlv : null;
 
   async function fetchAll() {
     const supabase = createSupabaseBrowserClient();
@@ -218,7 +222,7 @@ export default function EmpleadosClient({ companyId }: { companyId: string }) {
     apply(await fetchAll());
   }
 
-  const aidLimit = money(2 * p.smmlv);
+  const aidLimit = smmlv ? `${money(2 * smmlv)} en ${p?.year}` : null;
 
   return (
     <main className="sc-page gap-6">
@@ -300,7 +304,7 @@ export default function EmpleadosClient({ companyId }: { companyId: string }) {
                 <span className="flex items-center">
                   <label htmlFor="emp-salary">Salario mensual</label>
                   <InfoTip>
-                    El salario pactado por mes, sin auxilio de transporte. En 2026 el mínimo es {money(p.smmlv)}.
+                    El salario pactado por mes, sin auxilio de transporte.{smmlv ? ` En ${p?.year} el mínimo es ${money(smmlv)}.` : ""}
                   </InfoTip>
                 </span>
                 <input id="emp-salary" type="number" min="0" step="1" required value={form.salary} onChange={(e) => set("salary", e.target.value)} className="sc-input" />
@@ -325,7 +329,7 @@ export default function EmpleadosClient({ companyId }: { companyId: string }) {
                     Tiene derecho a auxilio de transporte
                   </label>
                   <InfoTip>
-                    Se paga solo a quien gana hasta 2 salarios mínimos ({aidLimit} en 2026); el sistema lo calcula solo. Desmárcalo si no aplica, por ejemplo si la empresa le da el transporte.
+                    Se paga solo a quien gana hasta 2 salarios mínimos{aidLimit ? ` (${aidLimit})` : ""}; el sistema lo calcula solo. Desmárcalo si no aplica, por ejemplo si la empresa le da el transporte.
                   </InfoTip>
                 </span>
                 <span className="flex items-center">

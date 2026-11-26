@@ -37,6 +37,8 @@ import {
 } from "../../lib/ventas/calc";
 import { calculatePayroll, emptyNovelties, type Novelties } from "../../lib/payroll/calc";
 import { paramsFor } from "../../lib/payroll/params";
+import { SEED_TAX_TABLE } from "../../lib/tax/fixtures";
+import { missingMessage, retentionOn } from "../../lib/tax/params";
 import { nitCheckDigit } from "../../lib/payroll/bank-files";
 import { calculatePurchase, expenseName, suggestPurchaseRetentions, NO_PURCHASE_RET, type PurchaseLineInput, type PurchaseWithholding } from "../../lib/compras/calc";
 
@@ -57,7 +59,19 @@ const shift = (y: number, m: number, k: number): [number, number] => {
 const diffDays = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000); // b − a
 const minD = (a: string, b: string) => (a < b ? a : b);
 const maxD = (a: string, b: string) => (a > b ? a : b);
-const SMMLV = paramsFor(today).smmlv; // quien gana el mínimo queda al día con el año de la demo
+// La demo corre sin base de datos: usa los valores de la carga inicial (lib/tax/fixtures). Si la fecha
+// de la demo cae en un año sin valores, se detiene en lugar de inventarlos.
+const yearParams = (date: string) => {
+  const p = paramsFor(date, SEED_TAX_TABLE);
+  if (p.missing.length > 0) throw new Error(`La demo no tiene valores para ${date}: ${missingMessage(p.missing, p.year)}`);
+  return p;
+};
+const retentionRules = (date: string) => {
+  const r = retentionOn(SEED_TAX_TABLE, date);
+  if (r.missing.length > 0) throw new Error(`La demo no tiene valores para ${date}: ${missingMessage(r.missing, r.year)}`);
+  return r.tax;
+};
+const SMMLV = yearParams(today).smmlv; // quien gana el mínimo queda al día con el año de la demo
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 const [ty, tm, td] = today.split("-").map(Number);
@@ -442,12 +456,12 @@ function buildInvoice(c: Company, number: string, client: Tercero, issue: string
     discountPct: p.price >= 600_000 && qty >= 6 ? 5 : 0,
     vat: p.vat,
   }));
-  const uvt = paramsFor(issue).uvt;
-  const base = calculateInvoice(lines, NO_RETENTIONS, uvt);
+  const rules = retentionRules(issue);
+  const base = calculateInvoice(lines, NO_RETENTIONS, rules);
   const tax = { withholdsIncome: client.withholds !== false, responsibilities: client.resp ?? [] };
-  const choice: RetentionChoice = { ...suggestRetentions(tax, base.bases, base.vat, uvt, client.ica ?? 0) };
+  const choice: RetentionChoice = { ...suggestRetentions(tax, base.bases, base.vat, rules, client.ica ?? 0) };
   if (client.ica) choice.ica = true;
-  const calc = calculateInvoice(lines, choice, uvt);
+  const calc = calculateInvoice(lines, choice, rules);
   const form = opts.form ?? (client.term === 0 ? "contado" : "credito");
   const term = form === "contado" ? 0 : client.term;
   return {
@@ -760,17 +774,17 @@ insert into demo_ids select ${q(`${C}.p.${p.key}`)}, id from p;`);
   const purchaseVatByMonth = new Map<string, number>(); // IVA descontable de compras, por mes
   const supplierSeq = new Map<string, number>();
   const savePurchase = (supplier: Tercero, issue: string, plines: PurchaseLineInput[], opts: { opening?: boolean; term?: number } = {}) => {
-    const uvt = paramsFor(issue).uvt;
-    const base0 = calculatePurchase(plines, NO_PURCHASE_RET, uvt, true);
+    const rules = retentionRules(issue);
+    const base0 = calculatePurchase(plines, NO_PURCHASE_RET, rules, true);
     const choice = suggestPurchaseRetentions(
       { responsibilities: supplier.resp ?? [], vatResponsible: supplier.vatResponsible !== false },
       { withholdingAgent: true, largeTaxpayer: false },
       base0.bases,
       base0.vat,
-      uvt,
+      rules,
       0,
     );
-    const calc = calculatePurchase(plines, choice, uvt, true);
+    const calc = calculatePurchase(plines, choice, rules, true);
     const seq = (supplierSeq.get(supplier.key) ?? between(1200, 8800)) + between(3, 40);
     supplierSeq.set(supplier.key, seq);
     const number = `${supplier.key.slice(0, 2).toUpperCase()}-${seq}`;
@@ -1151,7 +1165,7 @@ values (${id(C)}, 'mensual', true, ${id(tr(c.bank))}, ${q(`2010000${payerLast4}`
       const nov: Novelties = emptyNovelties(30);
       if (e.commissions) nov.commissions = roundTo(between(e.commissions[0], e.commissions[1]), 10_000);
       if (e.overtime && i % 2 === 1) nov.hours = { HED: between(4, 10) };
-      const r = calculatePayroll({ salary: e.salary, integral: false, transportAid: e.transport, arlClass: e.arl }, nov, end, { exonerated: true });
+      const r = calculatePayroll({ salary: e.salary, integral: false, transportAid: e.transport, arlClass: e.arl }, nov, end, { exonerated: true }, yearParams(end));
       net += r.netPay;
       pila += r.healthEmployee + r.healthEmployer + r.pensionEmployee + r.fsp + r.pensionEmployer + r.arl + r.ccf + r.icbf + r.sena;
       withheld += r.withholding;

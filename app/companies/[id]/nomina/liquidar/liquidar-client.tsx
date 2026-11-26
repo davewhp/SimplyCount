@@ -19,6 +19,8 @@ import InfoTip from "@/components/info-tip";
 import EmptyState from "@/components/empty-state";
 import { Breakdown } from "@/components/payroll-ui";
 import { savePayrollRun } from "../actions";
+import { paramsFor, payrollBlock } from "@/lib/payroll/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
 
 type Employee = {
   id: string;
@@ -60,6 +62,7 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { table: taxTable, error: taxError } = useTaxTable();
 
   useEffect(() => {
     let active = true;
@@ -179,24 +182,30 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
 
   const visibleEmployees = useMemo(() => employees.filter((e) => lines[e.id]), [employees, lines]);
 
+  // Salario mínimo, auxilio y UVT vigentes al cierre del periodo (parámetros tributarios)
+  const params = useMemo(() => (taxTable && end ? paramsFor(end, taxTable) : null), [taxTable, end]);
+  const taxBlock = taxError ? `${taxError}. Vuelve a cargar la página.` : params ? payrollBlock(params) : null;
+
   const results = useMemo(() => {
     const out: Record<string, PayrollResult> = {};
-    if (!end) return out;
+    if (!end || !params) return out;
     for (const e of visibleEmployees) {
       out[e.id] = calculatePayroll(
         { salary: e.salary, integral: e.integral_salary, transportAid: e.transport_aid, arlClass: e.arl_class },
         lines[e.id].nov,
         end,
         { exonerated },
+        params,
       );
     }
     return out;
-  }, [visibleEmployees, lines, end, exonerated]);
+  }, [visibleEmployees, lines, end, exonerated, params]);
 
   const included = visibleEmployees.filter((e) => lines[e.id].include);
   const totals = included.reduce(
     (t, e) => {
       const r = results[e.id];
+      if (!r) return t;
       return {
         earned: t.earned + r.totalEarned,
         deductions: t.deductions + r.totalDeductions,
@@ -211,6 +220,14 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
     setError(null);
     if (included.length === 0) {
       setError("Incluye al menos un empleado.");
+      return;
+    }
+    if (taxBlock) {
+      setError(taxBlock);
+      return;
+    }
+    if (!params) {
+      setError("Espera un momento: estamos cargando los valores del año.");
       return;
     }
     const negative = included.find((e) => results[e.id].netPay < 0);
@@ -319,7 +336,15 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
             </p>
           </section>
 
-          {visibleEmployees.length === 0 ? (
+          {taxBlock && (
+            <p className="sc-alert" data-tone="warn" role="status">
+              {taxBlock} Mientras tanto no se puede guardar esta nómina.
+            </p>
+          )}
+
+          {!params ? (
+            !taxError && <p className="text-sm text-gray-600">Cargando los valores del año…</p>
+          ) : visibleEmployees.length === 0 ? (
             <EmptyState title="No hay empleados activos en este periodo">
               <Link href={`/companies/${companyId}/nomina/empleados`} className="underline">
                 Crea o revisa los empleados
@@ -489,7 +514,7 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
             </ul>
           )}
 
-          {visibleEmployees.length > 0 && (
+          {params && visibleEmployees.length > 0 && (
             <section className="sc-paybar" aria-label="Totales de la liquidación">
               <div className="sc-paybar-extra">
                 <small>Empleados</small>
@@ -511,7 +536,7 @@ export default function LiquidarClient({ companyId, runId }: { companyId: string
                 <small>Costo total</small>
                 <strong>{money(totals.cost)}</strong>
               </div>
-              <button type="button" onClick={handleSave} disabled={saving || included.length === 0} className="sc-btn-primary">
+              <button type="button" onClick={handleSave} disabled={saving || included.length === 0 || !!taxBlock} className="sc-btn-primary">
                 {saving ? "Guardando..." : runId ? "Guardar cambios" : "Guardar liquidación"}
               </button>
             </section>

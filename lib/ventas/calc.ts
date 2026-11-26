@@ -4,6 +4,8 @@
 // Las cuentas de línea usan aritmética entera para que el navegador, el servidor y la base
 // de datos (que recalcula cada línea) den exactamente el mismo resultado.
 
+import type { RetentionParams } from "../tax/params";
+
 export type VatCode = "19" | "5" | "exento" | "excluido";
 export type Withholding = "compras" | "servicios" | "honorarios" | "ninguna";
 export type ProductKind = "producto" | "servicio";
@@ -17,14 +19,8 @@ export const VAT_OPTIONS: { code: VatCode; label: string }[] = [
 export const vatRate = (c: VatCode) => (c === "19" ? 19 : c === "5" ? 5 : 0);
 export const vatLabel = (c: VatCode) => VAT_OPTIONS.find((o) => o.code === c)?.label ?? c;
 
-// Retención en la fuente que te practica el cliente. Tarifas y bases del Decreto 572 de 2025,
-// que volvió a regir el 1 de julio de 2026: compras 2,5 % desde 10 UVT, servicios 4 % desde
-// 2 UVT, honorarios y comisiones 11 % sin base mínima.
-export const WITHHOLDING = {
-  compras: { label: "compras 2,5 %", rateMil: 25, baseUvt: 10 },
-  servicios: { label: "servicios 4 %", rateMil: 40, baseUvt: 2 },
-  honorarios: { label: "honorarios 11 %", rateMil: 110, baseUvt: 0 },
-} as const;
+// Retención en la fuente que te practica el cliente. Las bases (en UVT) y las tarifas vigentes en
+// la fecha de la factura vienen de los parámetros tributarios (lib/tax/params, retentionOn).
 export const WITHHOLDING_OPTIONS: { code: Withholding; label: string }[] = [
   { code: "compras", label: "Compras · 2,5 %" },
   { code: "servicios", label: "Servicios · 4 %" },
@@ -98,17 +94,17 @@ export type InvoiceCalc = {
   income: { account: string; base: number }[];
 };
 
-export function thresholdsFor(uvt: number) {
+export function thresholdsFor(tax: RetentionParams) {
   return {
-    goods: WITHHOLDING.compras.baseUvt * uvt,
-    services: WITHHOLDING.servicios.baseUvt * uvt,
-    fees: WITHHOLDING.honorarios.baseUvt * uvt,
+    goods: tax.rules.compras.baseUvt * tax.uvt,
+    services: tax.rules.servicios.baseUvt * tax.uvt,
+    fees: tax.rules.honorarios.baseUvt * tax.uvt,
   };
 }
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-export function calculateInvoice(input: InvoiceLineInput[], choice: RetentionChoice, uvt: number): InvoiceCalc {
+export function calculateInvoice(input: InvoiceLineInput[], choice: RetentionChoice, tax: RetentionParams): InvoiceCalc {
   const lines = input.map((l) => ({ ...l, ...lineAmounts(l) }));
   const subtotal = sum(lines.map((l) => l.gross));
   const discount = sum(lines.map((l) => l.discount));
@@ -122,14 +118,14 @@ export function calculateInvoice(input: InvoiceLineInput[], choice: RetentionCho
     .filter((r) => r.base > 0);
   const baseOf = (w: Withholding) => sum(lines.filter((l) => l.withholding === w).map((l) => l.base));
   const bases = { goods: baseOf("compras"), services: baseOf("servicios"), fees: baseOf("honorarios") };
-  const thresholds = thresholdsFor(uvt);
+  const thresholds = thresholdsFor(tax);
   const pick = (on: boolean, b: number, min: number, rateMil: number) =>
     on && b > 0 && b >= min ? Math.round((b * rateMil) / 1000) : 0;
   const icaRateX = Math.round(Math.max(0, choice.icaRate || 0) * 1000);
   const ret = {
-    goods: pick(choice.goods, bases.goods, thresholds.goods, WITHHOLDING.compras.rateMil),
-    services: pick(choice.services, bases.services, thresholds.services, WITHHOLDING.servicios.rateMil),
-    fees: pick(choice.fees, bases.fees, thresholds.fees, WITHHOLDING.honorarios.rateMil),
+    goods: pick(choice.goods, bases.goods, thresholds.goods, tax.rules.compras.rateMil),
+    services: pick(choice.services, bases.services, thresholds.services, tax.rules.servicios.rateMil),
+    fees: pick(choice.fees, bases.fees, thresholds.fees, tax.rules.honorarios.rateMil),
     vat: choice.vat ? Math.round((vat * RETE_IVA_PCT) / 100) : 0,
     ica: choice.ica ? Math.round((base * icaRateX) / 1_000_000) : 0,
     total: 0,
@@ -149,11 +145,11 @@ export function suggestRetentions(
   customer: CustomerTax | null,
   bases: InvoiceCalc["bases"],
   vat: number,
-  uvt: number,
+  tax: RetentionParams,
   icaRate = 0,
 ): RetentionChoice {
   if (!customer) return { ...NO_RETENTIONS, icaRate };
-  const t = thresholdsFor(uvt);
+  const t = thresholdsFor(tax);
   const w = customer.withholdsIncome;
   return {
     goods: w && bases.goods > 0 && bases.goods >= t.goods,

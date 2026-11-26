@@ -4,6 +4,8 @@
 // a partir de los datos del empleado en la base (no confía en cifras enviadas por el navegador).
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { OVERTIME_TYPES, calculatePayroll, type Novelties, type OvertimeType } from "@/lib/payroll/calc";
+import { paramsFor, payrollBlock } from "@/lib/payroll/params";
+import { loadTaxTable } from "@/lib/tax/load";
 
 type LineInput = { employeeId: string; novelties: Novelties };
 
@@ -48,6 +50,13 @@ export async function savePayrollRun(input: {
   if (input.periodEnd < input.periodStart) return { error: "El periodo termina antes de empezar" };
   if (input.lines.length === 0) return { error: "Incluye al menos un empleado" };
 
+  // Salario mínimo, auxilio y UVT vigentes al cierre del periodo; si falta alguno, no se liquida
+  const { table, error: taxError } = await loadTaxTable(supabase);
+  if (!table) return { error: taxError ?? "No se pudieron leer los parámetros tributarios" };
+  const params = paramsFor(input.periodEnd, table);
+  const blocked = payrollBlock(params);
+  if (blocked) return { error: blocked };
+
   const ids = input.lines.map((l) => l.employeeId);
   const [settingsRes, employeesRes] = await Promise.all([
     supabase
@@ -82,6 +91,7 @@ export async function savePayrollRun(input: {
       nov,
       input.periodEnd,
       { exonerated },
+      params,
     );
     items.push({
       employee_id: emp.id,

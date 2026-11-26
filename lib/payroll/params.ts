@@ -1,20 +1,8 @@
-// Parámetros legales de nómina en Colombia, versionados en el código.
-// Cada valor indica su fuente. Antes de un año nuevo hay que agregar sus valores aquí.
-
-export type YearParams = {
-  year: number;
-  smmlv: number; // salario mínimo mensual
-  auxTransporte: number; // auxilio de transporte mensual
-  uvt: number; // unidad de valor tributario
-};
-
-export const YEAR_PARAMS: Record<number, YearParams> = {
-  // Valores 2025; UVT por Resolución DIAN 000193 de 2024
-  2025: { year: 2025, smmlv: 1_423_500, auxTransporte: 200_000, uvt: 49_799 },
-  // Decretos 1469 y 1470 de 2025 (mínimo ratificado con el Decreto 0159 de 2026);
-  // UVT por Resolución DIAN 000238 de 2025
-  2026: { year: 2026, smmlv: 1_750_905, auxTransporte: 249_095, uvt: 52_374 },
-};
+// Parámetros legales de nómina en Colombia.
+// Los valores que cambian cada año (salario mínimo, auxilio de transporte y UVT) vienen de los
+// parámetros tributarios de la base (lib/tax/params). Aquí quedan las reglas fijadas por ley con
+// fechas conocidas (jornada, recargo dominical) y las tarifas de aportes.
+import { YEARLY_KEYS, missingMessage, missingOn, valueOn, type TaxKey, type TaxTable } from "../tax/params";
 
 // Jornada máxima (horas al mes para el valor de la hora) y recargo dominical/festivo, por fecha.
 // Ley 2101 de 2021 (reducción de jornada) y Ley 2466 de 2025 (recargo dominical progresivo).
@@ -50,27 +38,33 @@ export const RATES = {
   nonSalaryCap: 0.4, // Ley 1393 de 2010: lo no salarial que pase del 40 % cotiza
 };
 
-export type EffectiveParams = YearParams & {
+export type EffectiveParams = {
+  year: number;
+  smmlv: number; // salario mínimo mensual
+  auxTransporte: number; // auxilio de transporte mensual
+  uvt: number; // unidad de valor tributario
   monthlyHours: number;
   sundaySurcharge: number;
-  // true si el año no está cargado y se usan los valores del último año conocido
-  estimated: boolean;
+  // Valores del año que faltan en la base. Con alguno, la nómina no se liquida.
+  missing: TaxKey[];
 };
 
-// Parámetros vigentes en una fecha (AAAA-MM-DD)
-export function paramsFor(date: string): EffectiveParams {
-  const year = Number(date.slice(0, 4));
-  const known = Object.keys(YEAR_PARAMS).map(Number).sort((a, b) => a - b);
-  const exact = YEAR_PARAMS[year];
-  const fallbackYear = known.filter((y) => y <= year).pop() ?? known[0];
-  const yp = exact ?? YEAR_PARAMS[fallbackYear];
-  const rule =
-    [...HOUR_RULES].reverse().find((r) => r.from <= date) ?? HOUR_RULES[0];
+// Parámetros vigentes en una fecha (AAAA-MM-DD). Nunca toma los de otro año: lo que falta queda en
+// cero y aparece en `missing`.
+export function paramsFor(date: string, table: TaxTable): EffectiveParams {
+  const rule = [...HOUR_RULES].reverse().find((r) => r.from <= date) ?? HOUR_RULES[0];
   return {
-    ...yp,
-    year,
+    year: Number(date.slice(0, 4)),
+    smmlv: valueOn(table, "smmlv", date) ?? 0,
+    auxTransporte: valueOn(table, "aux_transporte", date) ?? 0,
+    uvt: valueOn(table, "uvt", date) ?? 0,
     monthlyHours: rule.monthlyHours,
     sundaySurcharge: rule.sundaySurcharge,
-    estimated: !exact,
+    missing: missingOn(table, YEARLY_KEYS, date),
   };
+}
+
+// Mensaje que detiene la liquidación, o null si están todos los valores del año
+export function payrollBlock(p: EffectiveParams): string | null {
+  return p.missing.length > 0 ? missingMessage(p.missing, p.year) : null;
 }

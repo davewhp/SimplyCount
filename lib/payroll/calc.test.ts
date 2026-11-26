@@ -5,26 +5,50 @@ import assert from "node:assert/strict";
 import { calculatePayroll, daysInPeriod, emptyNovelties, fspRate, withholdingTableUvt } from "./calc";
 import { days360, periodAfter, periodContaining, pilaBusinessDay, upcomingPayrollEvents } from "./dates";
 import { paramsFor } from "./params";
+import { SEED_TAX_TABLE } from "../tax/fixtures";
+import { missingMessage } from "../tax/params";
+
+// Liquida con los valores de la carga inicial (los mismos de la base en producción)
+const calc = (...a: [Parameters<typeof calculatePayroll>[0], Parameters<typeof calculatePayroll>[1], string, { exonerated: boolean }]) =>
+  calculatePayroll(a[0], a[1], a[2], a[3], paramsFor(a[2], SEED_TAX_TABLE));
 
 const minimo = { salary: 1_750_905, integral: false, transportAid: true, arlClass: 1 };
 
 test("parámetros 2026 y jornada por fecha", () => {
-  const nov = paramsFor("2026-11-30");
+  const nov = paramsFor("2026-11-30", SEED_TAX_TABLE);
   assert.equal(nov.smmlv, 1_750_905);
   assert.equal(nov.auxTransporte, 249_095);
   assert.equal(nov.uvt, 52_374);
   assert.equal(nov.monthlyHours, 210);
   assert.equal(nov.sundaySurcharge, 0.9);
-  const jun = paramsFor("2026-06-30");
+  const jun = paramsFor("2026-06-30", SEED_TAX_TABLE);
   assert.equal(jun.monthlyHours, 220);
   assert.equal(jun.sundaySurcharge, 0.8);
-  assert.equal(paramsFor("2026-07-14").monthlyHours, 220);
-  assert.equal(paramsFor("2026-07-15").monthlyHours, 210);
-  assert.equal(paramsFor("2027-03-31").estimated, true);
+  assert.equal(paramsFor("2026-07-14", SEED_TAX_TABLE).monthlyHours, 220);
+  assert.equal(paramsFor("2026-07-15", SEED_TAX_TABLE).monthlyHours, 210);
+  assert.deepEqual(paramsFor("2027-03-31", SEED_TAX_TABLE).missing, ["uvt", "smmlv", "aux_transporte"]);
+});
+
+test("sin los valores del año no se liquida: no usa los del año anterior", () => {
+  const res = calc(minimo, emptyNovelties(30), "2027-01-31", { exonerated: true });
+  assert.equal(res.blocked, missingMessage(["uvt", "smmlv", "aux_transporte"], 2027));
+  assert.equal(res.blocked, "Faltan la UVT, el salario mínimo y el auxilio de transporte de 2027 en SimplyCount. No calculamos con valores de otro año; te avisamos cuando quede cargado.");
+  assert.equal(res.netPay, 0);
+  assert.equal(res.totalCost, 0);
+  // Con el valor ya aprobado, el freno se levanta solo
+  const conMinimo = [
+    ...SEED_TAX_TABLE,
+    { key: "uvt" as const, validFrom: "2027-01-01", validTo: "2028-01-01", value: 55_673 },
+    { key: "smmlv" as const, validFrom: "2027-01-01", validTo: "2028-01-01", value: 1_900_000 },
+    { key: "aux_transporte" as const, validFrom: "2027-01-01", validTo: "2028-01-01", value: 270_000 },
+  ];
+  const ok = calculatePayroll({ ...minimo, salary: 1_900_000 }, emptyNovelties(30), "2027-01-31", { exonerated: true }, paramsFor("2027-01-31", conMinimo));
+  assert.equal(ok.blocked, null);
+  assert.equal(ok.transportAid, 270_000);
 });
 
 test("salario mínimo, mes completo, empresa exonerada", () => {
-  const res = calculatePayroll(minimo, emptyNovelties(30), "2026-11-30", { exonerated: true });
+  const res = calc(minimo, emptyNovelties(30), "2026-11-30", { exonerated: true });
   assert.equal(res.basicPay, 1_750_905);
   assert.equal(res.transportAid, 249_095);
   assert.equal(res.totalEarned, 2_000_000);
@@ -50,7 +74,7 @@ test("salario mínimo, mes completo, empresa exonerada", () => {
 
 test("salario de 10 millones, empresa no exonerada, con retención", () => {
   const emp = { salary: 10_000_000, integral: false, transportAid: true, arlClass: 1 };
-  const res = calculatePayroll(emp, emptyNovelties(30), "2026-11-30", { exonerated: false });
+  const res = calc(emp, emptyNovelties(30), "2026-11-30", { exonerated: false });
   assert.equal(res.transportAid, 0);
   assert.equal(res.healthEmployee, 400_000);
   assert.equal(res.pensionEmployee, 400_000);
@@ -61,7 +85,7 @@ test("salario de 10 millones, empresa no exonerada, con retención", () => {
   assert.equal(res.provisionsTotal, 2_183_333);
   assert.equal(res.totalCost, 15_185_533);
   // La retención digitada a mano reemplaza la calculada, pero esta se conserva
-  const manual = calculatePayroll(emp, { ...emptyNovelties(30), withholdingOverride: 300_000 }, "2026-11-30", {
+  const manual = calc(emp, { ...emptyNovelties(30), withholdingOverride: 300_000 }, "2026-11-30", {
     exonerated: false,
   });
   assert.equal(manual.withholding, 300_000);
@@ -70,12 +94,12 @@ test("salario de 10 millones, empresa no exonerada, con retención", () => {
 
 test("horas extras: cambia la jornada y el recargo dominical en julio de 2026", () => {
   const emp = { salary: 2_000_000, integral: false, transportAid: true, arlClass: 1 };
-  const jun = calculatePayroll(emp, { ...emptyNovelties(30), hours: { HED: 10, HEDDF: 4 } }, "2026-06-30", {
+  const jun = calc(emp, { ...emptyNovelties(30), hours: { HED: 10, HEDDF: 4 } }, "2026-06-30", {
     exonerated: true,
   });
   assert.equal(jun.overtimeDetail.HED, 113_636);
   assert.equal(jun.overtimeDetail.HEDDF, 74_545);
-  const nov = calculatePayroll(emp, { ...emptyNovelties(30), hours: { HEDDF: 4 } }, "2026-11-30", {
+  const nov = calc(emp, { ...emptyNovelties(30), hours: { HEDDF: 4 } }, "2026-11-30", {
     exonerated: true,
   });
   assert.equal(nov.overtimeDetail.HEDDF, 81_905);
@@ -85,7 +109,7 @@ test("horas extras: cambia la jornada y el recargo dominical en julio de 2026", 
 });
 
 test("quincena con salario mínimo", () => {
-  const res = calculatePayroll(minimo, emptyNovelties(15), "2026-11-15", { exonerated: true });
+  const res = calc(minimo, emptyNovelties(15), "2026-11-15", { exonerated: true });
   assert.equal(res.basicPay, 875_453);
   assert.equal(res.transportAid, 124_548);
   assert.equal(res.ibc, 875_453);
@@ -95,7 +119,7 @@ test("quincena con salario mínimo", () => {
 
 test("salario integral: cotiza sobre el 70 % y solo provisiona vacaciones", () => {
   const emp = { salary: 30_000_000, integral: true, transportAid: true, arlClass: 1 };
-  const res = calculatePayroll(emp, emptyNovelties(30), "2026-11-30", { exonerated: true });
+  const res = calc(emp, emptyNovelties(30), "2026-11-30", { exonerated: true });
   assert.equal(res.transportAid, 0);
   assert.equal(res.ibc, 21_000_000);
   assert.equal(res.fsp, 210_000);
@@ -108,7 +132,7 @@ test("salario integral: cotiza sobre el 70 % y solo provisiona vacaciones", () =
 
 test("pagos no salariales por encima del 40 % suben el IBC (Ley 1393)", () => {
   const emp = { salary: 2_000_000, integral: false, transportAid: false, arlClass: 1 };
-  const res = calculatePayroll(emp, { ...emptyNovelties(30), nonSalaryPay: 2_000_000 }, "2026-11-30", {
+  const res = calc(emp, { ...emptyNovelties(30), nonSalaryPay: 2_000_000 }, "2026-11-30", {
     exonerated: true,
   });
   assert.equal(res.ibc, 2_400_000);
@@ -117,11 +141,11 @@ test("pagos no salariales por encima del 40 % suben el IBC (Ley 1393)", () => {
 });
 
 test("advertencias de salarios por debajo del mínimo", () => {
-  const bajo = calculatePayroll({ ...minimo, salary: 1_000_000 }, emptyNovelties(30), "2026-11-30", {
+  const bajo = calc({ ...minimo, salary: 1_000_000 }, emptyNovelties(30), "2026-11-30", {
     exonerated: true,
   });
   assert.equal(bajo.warnings.length, 1);
-  const integralBajo = calculatePayroll(
+  const integralBajo = calc(
     { salary: 15_000_000, integral: true, transportAid: false, arlClass: 1 },
     emptyNovelties(30),
     "2026-11-30",

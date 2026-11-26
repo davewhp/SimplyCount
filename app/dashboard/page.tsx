@@ -22,6 +22,8 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [quota, setQuota] = useState<{ allowed: number; used: number } | null>(null);
+  // Solo para administradores de SimplyCount: cambios tributarios por revisar
+  const [admin, setAdmin] = useState<{ alerts: number } | null>(null);
 
   // RLS filtra solo las empresas a las que pertenece el usuario
   async function loadCompanies() {
@@ -40,6 +42,12 @@ export default function DashboardPage() {
 
     const { data: q } = await supabase.rpc("my_company_quota");
     if (q) setQuota(q as { allowed: number; used: number });
+
+    const { data: isAdmin } = await supabase.rpc("is_platform_admin");
+    if (isAdmin) {
+      const { count } = await supabase.from("tax_change_alerts").select("id", { count: "exact", head: true }).eq("status", "nuevo");
+      setAdmin({ alerts: count ?? 0 });
+    }
   }
 
   useEffect(() => {
@@ -128,6 +136,20 @@ export default function DashboardPage() {
               cobro en línea se activa próximamente.
             </p>
           )}
+        </section>
+      )}
+
+      {admin && (
+        <section className="sc-card flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg">Administración de SimplyCount</h2>
+            <p className="text-sm text-gray-600">
+              {admin.alerts > 0 ? `${admin.alerts} cambio(s) tributario(s) por revisar.` : "Sin cambios tributarios por revisar."}
+            </p>
+          </div>
+          <Link href="/admin/parametros" className="sc-btn-primary text-sm">
+            Parámetros tributarios
+          </Link>
         </section>
       )}
 

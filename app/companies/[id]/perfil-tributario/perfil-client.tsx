@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
-import { paramsFor } from "@/lib/payroll/params";
+import { valueOn } from "@/lib/tax/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
 import { DEPARTMENTS, municipalitiesOf } from "@/lib/dian/geo";
 import { shortDay } from "@/lib/tax/calendar";
 import {
@@ -139,6 +140,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
   const base = `/companies/${companyId}`;
   const today = todayBogota();
   const [co, setCo] = useState<Company | null>(null);
+  const { table: taxTable } = useTaxTable();
   const [role, setRole] = useState<string | null>(null);
   const [f, setF] = useState<Form | null>(null);
   const [step, setStep] = useState<number | null>(null);
@@ -291,7 +293,8 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
   const askPeriod = f.iva === "si" && f.renta !== "47" && !f.others.includes("13");
   const rentaOptions = f.person_type === "juridica" ? RENTA_OPTIONS : [...RENTA_OPTIONS.filter((o) => o.code !== "04"), { code: "none", label: "No declaro renta" }];
   const lastYear = Number(today.slice(0, 4)) - 1;
-  const uvt92 = (92000 * paramsFor(`${lastYear}-06-30`).uvt).toLocaleString("es-CO");
+  const uvtLast = taxTable ? valueOn(taxTable, "uvt", `${lastYear}-06-30`) : null;
+  const uvt92 = uvtLast ? `$${(92000 * uvtLast).toLocaleString("es-CO")} (92.000 UVT)` : "92.000 UVT";
 
   return (
     <main className="sc-page sc-page-wide">
@@ -574,7 +577,7 @@ export default function PerfilClient({ companyId }: { companyId: string }) {
                 {askPeriod && (
                   <div className="sc-form-field">
                     <span>
-                      ¿Tus ingresos de {lastYear} llegaron a ${uvt92} (92.000 UVT)?
+                      ¿Tus ingresos de {lastYear} llegaron a {uvt92}?
                     </span>
                     <div className="sc-seg sc-seg-wrap" role="group" aria-label="Periodo del IVA">
                       <button type="button" aria-pressed={f.vat_period === "bimestral"} onClick={() => set("vat_period", "bimestral")}>

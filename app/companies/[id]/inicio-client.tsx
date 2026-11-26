@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { compactMoney, money } from "@/lib/format";
 import { paramsFor } from "@/lib/payroll/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
+import { TaxNotice } from "@/components/tax-notice";
 import { monthPeriod, vatPeriods } from "@/lib/compras/calc";
 import { addDays } from "@/lib/ventas/calc";
 import { shortDay, standardDue } from "@/lib/tax/calendar";
@@ -40,7 +42,11 @@ export default function InicioClient({ companyId }: { companyId: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const today = todayBogota();
-  const p = paramsFor(today);
+  const { table: taxTable } = useTaxTable();
+  const p = taxTable ? paramsFor(today, taxTable) : null;
+  // Valor del año, «Por confirmar» si aún no está aprobado, «…» mientras carga
+  const yearValue = (key: "smmlv" | "aux_transporte" | "uvt", v: number) => (!p ? "…" : p.missing.includes(key) ? "Por confirmar" : money(v));
+  const year = today.slice(0, 4);
 
   useEffect(() => {
     let active = true;
@@ -261,6 +267,8 @@ export default function InicioClient({ companyId }: { companyId: string }) {
             }
           />
 
+          <TaxNotice table={taxTable} today={today} />
+
           <SummaryStrip
             items={[
               { label: "Caja y bancos", value: money(cash), icon: "bank", tone: "indigo", hint: `${accounts.length} cuenta(s)` },
@@ -325,9 +333,9 @@ export default function InicioClient({ companyId }: { companyId: string }) {
             <div className="sc-panel-col">
               <IndicatorsCard
                 items={[
-                  { label: "Salario mínimo", sub: String(p.year), value: money(p.smmlv) },
-                  { label: "Auxilio de transporte", sub: String(p.year), value: money(p.auxTransporte) },
-                  { label: "UVT", sub: `Unidad de valor tributario · ${p.year}`, value: money(p.uvt) },
+                  { label: "Salario mínimo", sub: year, value: yearValue("smmlv", p?.smmlv ?? 0) },
+                  { label: "Auxilio de transporte", sub: year, value: yearValue("aux_transporte", p?.auxTransporte ?? 0) },
+                  { label: "UVT", sub: `Unidad de valor tributario · ${year}`, value: yearValue("uvt", p?.uvt ?? 0) },
                 ]}
               />
               {(!mods || mods.has("impuestos") || dues.some((d) => d.key === "perfil")) && (

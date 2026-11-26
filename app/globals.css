@@ -123,8 +123,8 @@ input[type="radio"] {
   background: var(--sc-indigo);
   color: #ffffff;
   box-shadow:
-    0 1px 2px rgba(70, 91, 255, 0.3),
-    0 6px 14px rgba(70, 91, 255, 0.22);
+    0 1px 2px rgba(20, 20, 19, 0.3),
+    0 6px 14px rgba(20, 20, 19, 0.22);
 }
 .sc-btn-primary:hover:not(:disabled) {
   background: var(--sc-indigo-hover);
@@ -222,7 +222,7 @@ textarea.sc-input {
   border-radius: var(--sc-r);
   background: var(--sc-indigo-50);
   padding: 0.8rem 1rem;
-  color: #27348f;
+  color: var(--sc-ink);
 }
 .sc-alert[data-tone="warn"] {
   background: var(--sc-coral-50);
@@ -443,7 +443,7 @@ textarea.sc-input {
 .sc-nav a[aria-current="page"] {
   background: var(--sc-indigo);
   color: #ffffff;
-  box-shadow: 0 8px 18px rgba(70, 91, 255, 0.35);
+  box-shadow: 0 8px 18px rgba(20, 20, 19, 0.35);
 }
 .sc-nav-group {
   display: block;
@@ -978,7 +978,7 @@ form {
   background: var(--sc-indigo);
   color: #ffffff;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(70, 91, 255, 0.32);
+  box-shadow: 0 8px 20px rgba(20, 20, 19, 0.32);
 }
 .sc-login-cta:not(:disabled):hover {
   background: var(--sc-indigo-hover);
@@ -2028,7 +2028,7 @@ tbody tr.sc-detail-row:hover > td {
   padding: 0.7rem 0.9rem;
   border-radius: var(--sc-r);
   background: var(--sc-indigo-50);
-  color: #27348f;
+  color: var(--sc-ink);
   font-size: 1rem;
 }
 .sc-payslip footer {

@@ -2,11 +2,13 @@
 
 // Acciones de ventas en el servidor. Al guardar una factura, el servidor recalcula líneas,
 // IVA y retenciones (no confía en cifras enviadas por el navegador); la base de datos vuelve
-// a calcular cada línea y valida las retenciones contra sus bases.
+// a calcular cada línea. Las bases y tarifas de retención son las vigentes en la fecha de la
+// factura (parámetros tributarios); si faltan, una factura con retención no se guarda.
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { sendInvoiceEmail } from "@/lib/mailer";
 import { money } from "@/lib/format";
-import { paramsFor } from "@/lib/payroll/params";
+import { loadTaxTable } from "@/lib/tax/load";
+import { missingMessage, retentionOn } from "@/lib/tax/params";
 import {
   INCOME_ACCOUNTS,
   VAT_OPTIONS,
@@ -81,7 +83,13 @@ export async function saveSalesInvoice(input: InvoiceInput): Promise<{ invoiceId
     ica: !!r.ica,
     icaRate: Math.min(20, Math.max(0, num(r.icaRate) || 0)),
   };
-  const calc = calculateInvoice(lines, choice, paramsFor(input.issueDate).uvt);
+  const { table, error: taxError } = await loadTaxTable(supabase);
+  if (!table) return { error: taxError ?? "No se pudieron leer los parámetros tributarios" };
+  const ret = retentionOn(table, input.issueDate);
+  if (ret.missing.length > 0 && (choice.goods || choice.services || choice.fees)) {
+    return { error: missingMessage(ret.missing, ret.year) };
+  }
+  const calc = calculateInvoice(lines, choice, ret.tax);
 
   const { data, error } = await supabase.rpc("save_sales_invoice", {
     p_company_id: input.companyId,

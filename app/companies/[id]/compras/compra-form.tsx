@@ -8,13 +8,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
-import { paramsFor } from "@/lib/payroll/params";
+import { NO_TAX, missingMessage, ratePct, retentionOn } from "@/lib/tax/params";
+import { useTaxTable } from "@/lib/tax/use-tax-table";
 import { todayBogota } from "@/lib/payroll/dates";
 import { VAT_OPTIONS, addDays, shortDate, type VatCode } from "@/lib/ventas/calc";
 import {
   EXPENSE_CATEGORIES,
   NO_PURCHASE_RET,
-  PURCHASE_WITHHOLDING,
   PURCHASE_WITHHOLDING_OPTIONS,
   calculatePurchase,
   expenseName,
@@ -100,6 +100,7 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
   const [showEntry, setShowEntry] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { table: taxTable, error: taxError } = useTaxTable();
 
   useEffect(() => {
     let active = true;
@@ -186,7 +187,9 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
   }, [companyId, invoiceId]);
 
   const supplier = suppliers.find((s) => s.id === supplierId) ?? null;
-  const uvt = paramsFor(ISO_OK(issueDate) ? issueDate : today).uvt;
+  // Bases y tarifas de retención vigentes en la fecha de la factura (parámetros tributarios)
+  const ret = taxTable ? retentionOn(taxTable, ISO_OK(issueDate) ? issueDate : today) : null;
+  const taxRules = ret?.tax ?? NO_TAX;
   const parsed: PurchaseLineInput[] = lines.map((l) => ({
     lineType: l.lineType,
     productId: l.lineType === "inventario" ? l.productId || null : null,
@@ -199,12 +202,19 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
     discountPct: toNumber(l.discountPct),
     vat: l.vat,
   }));
-  const pre = calculatePurchase(parsed, NO_PURCHASE_RET, uvt, tax.vatResponsible);
+  const pre = calculatePurchase(parsed, NO_PURCHASE_RET, taxRules, tax.vatResponsible);
   const icaNumber = toNumber(icaRate);
   const effective: PurchaseRetChoice = touched
     ? { ...choice, icaRate: icaNumber }
-    : suggestPurchaseRetentions(supplier ? { responsibilities: supplier.responsibilities, vatResponsible: supplier.vat_responsible } : null, tax, pre.bases, pre.vat, uvt, icaNumber);
-  const calc = calculatePurchase(parsed, effective, uvt, tax.vatResponsible);
+    : suggestPurchaseRetentions(supplier ? { responsibilities: supplier.responsibilities, vatResponsible: supplier.vat_responsible } : null, tax, pre.bases, pre.vat, taxRules, icaNumber);
+  const calc = calculatePurchase(parsed, effective, taxRules, tax.vatResponsible);
+  // Freno: sin la UVT o las reglas de la fecha no se guarda una compra con retención en la fuente
+  const taxBlock = taxError
+    ? `${taxError}. Vuelve a cargar la página.`
+    : ret && ret.missing.length > 0 && (effective.goods || effective.services || effective.fees || effective.rent)
+      ? `${missingMessage(ret.missing, ret.year)} Las compras sin retención sí se pueden guardar.`
+      : null;
+  const taxWait = !taxTable || !!taxBlock;
   const dueDate = paymentForm === "contado" || !ISO_OK(issueDate) ? issueDate : addDays(issueDate, termDays);
   const entry = purchaseEntry(calc, supplier?.name ?? "proveedor");
 
@@ -249,6 +259,8 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
     }
     if (calc.total <= 0) return setError("La factura no tiene valor");
     if (post && paymentForm === "contado" && !isOpening && !treasuryId) return setError("Elige la cuenta de donde salió el dinero");
+    if (taxBlock) return setError(taxBlock);
+    if (!taxTable) return setError("Espera un momento: estamos cargando los valores tributarios");
     setSaving(true);
     const supabase = createSupabaseBrowserClient();
     const { data: id, error: e } = await supabase.rpc("save_purchase_invoice", {
@@ -326,10 +338,10 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
 
   const retRows = (
     [
-      { key: "goods", base: calc.bases.goods, min: calc.thresholds.goods, label: `Retención en la fuente · ${PURCHASE_WITHHOLDING.compras.label}`, amount: calc.ret.goods },
-      { key: "services", base: calc.bases.services, min: calc.thresholds.services, label: `Retención en la fuente · ${PURCHASE_WITHHOLDING.servicios.label}`, amount: calc.ret.services },
-      { key: "fees", base: calc.bases.fees, min: calc.thresholds.fees, label: `Retención en la fuente · ${PURCHASE_WITHHOLDING.honorarios.label}`, amount: calc.ret.fees },
-      { key: "rent", base: calc.bases.rent, min: calc.thresholds.rent, label: `Retención en la fuente · ${PURCHASE_WITHHOLDING.arrendamientos.label}`, amount: calc.ret.rent },
+      { key: "goods", base: calc.bases.goods, min: calc.thresholds.goods, label: `Retención en la fuente · compras ${ratePct(taxRules.rules.compras)}`, amount: calc.ret.goods },
+      { key: "services", base: calc.bases.services, min: calc.thresholds.services, label: `Retención en la fuente · servicios ${ratePct(taxRules.rules.servicios)}`, amount: calc.ret.services },
+      { key: "fees", base: calc.bases.fees, min: calc.thresholds.fees, label: `Retención en la fuente · honorarios ${ratePct(taxRules.rules.honorarios)}`, amount: calc.ret.fees },
+      { key: "rent", base: calc.bases.rent, min: calc.thresholds.rent, label: `Retención en la fuente · arrendamientos ${ratePct(taxRules.rules.arrendamientos)}`, amount: calc.ret.rent },
     ] as const
   ).filter((r) => r.base > 0);
 
@@ -690,20 +702,30 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
               />
             </div>
             <div className="sc-from-wide mt-4 flex-col gap-2">
-              <button type="button" className="sc-btn-primary sc-btn-block" disabled={saving || !loaded} onClick={() => handleSave(true)}>
+              <button type="button" className="sc-btn-primary sc-btn-block" disabled={saving || !loaded || taxWait} onClick={() => handleSave(true)}>
                 {saving ? "Guardando..." : "Guardar y contabilizar"}
               </button>
-              <button type="button" className="sc-btn sc-btn-block" disabled={saving || !loaded} onClick={() => handleSave(false)}>
+              <button type="button" className="sc-btn sc-btn-block" disabled={saving || !loaded || taxWait} onClick={() => handleSave(false)}>
                 Guardar borrador
               </button>
               {error && <p className="text-sm text-red-700">{error}</p>}
             </div>
+            {taxBlock && (
+              <p className="sc-alert mt-3 text-sm" data-tone="warn" role="status">
+                {taxBlock}
+              </p>
+            )}
             {calc.stock > 0 && <p className="sc-note mt-3">Entran {money(calc.stock)} a tu inventario.</p>}
           </section>
         </aside>
       </div>
 
       {error && <p className="sc-below-wide text-red-700">{error}</p>}
+      {taxBlock && (
+        <p className="sc-below-wide sc-alert text-sm" data-tone="warn" role="status">
+          {taxBlock}
+        </p>
+      )}
 
       <section className="sc-paybar sc-below-wide" aria-label="Totales de la factura">
         <div className="sc-paybar-extra">
@@ -719,10 +741,10 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
           <strong>{money(calc.net)}</strong>
         </div>
         <span className="sc-paybar-actions">
-          <button type="button" className="sc-btn" disabled={saving || !loaded} onClick={() => handleSave(false)}>
+          <button type="button" className="sc-btn" disabled={saving || !loaded || taxWait} onClick={() => handleSave(false)}>
             Borrador
           </button>
-          <button type="button" className="sc-btn-primary" disabled={saving || !loaded} onClick={() => handleSave(true)}>
+          <button type="button" className="sc-btn-primary" disabled={saving || !loaded || taxWait} onClick={() => handleSave(true)}>
             {saving ? "Guardando..." : "Contabilizar"}
           </button>
         </span>
