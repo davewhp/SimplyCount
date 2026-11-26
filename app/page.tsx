@@ -14,19 +14,19 @@ export const metadata: Metadata = {
 };
 
 const FEATURES: [IconName, string, string, string, string][] = [
-  ["cart", "#e8ebff", "#2f3fc0", "Ventas y cartera", "Factura, cobra y mira quién te debe y desde cuándo."],
+  ["cart", "#F3F0E7", "#141413", "Ventas y cartera", "Factura, cobra y mira quién te debe y desde cuándo."],
   ["file", "#fde8e9", "#a3262f", "Compras y por pagar", "Registra facturas de proveedores y no se te pase ningún pago."],
   ["box", "#e3f6f0", "#08624d", "Inventario con kardex", "Existencias y costo promedio al día; el costo de ventas sale solo."],
   ["bank", "#ece9f3", "#4b3f6b", "Tesorería y bancos", "Caja, bancos y conciliación con el extracto."],
   ["briefcase", "#fff1dd", "#8a4b00", "Nómina y PILA", "Liquida la nómina, las prestaciones y la seguridad social."],
-  ["scale", "#e8ebff", "#2f3fc0", "Impuestos", "IVA y retenciones calculados con tus propios documentos."],
+  ["scale", "#F3F0E7", "#141413", "Impuestos", "IVA y retenciones calculados con tus propios documentos."],
   ["pie", "#e3f6f0", "#08624d", "Informes", "Balance, estado de resultados y libro mayor; expórtalos a Excel."],
   ["calendar", "#ece9f3", "#4b3f6b", "Cierre de mes", "Revisa pendientes y bloquea el mes para que nada cambie."],
 ];
 
 // Ilustración del panel (datos de ejemplo); mismos colores de antigüedad que la app (AGING_RAMP)
 const AGING: [string, number, string][] = [
-  ["Por vencer", 160_000_000, "#465bff"],
+  ["Por vencer", 160_000_000, "#141413"],
   ["1 a 30 días", 52_000_000, "#f3a0a5"],
   ["31 a 60 días", 18_000_000, "#ec7b82"],
   ["61 a 90 días", 6_000_000, "#e0565f"],
