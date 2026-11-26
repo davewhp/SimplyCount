@@ -17,6 +17,7 @@ export default function DashboardPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [name, setName] = useState("");
   const [nit, setNit] = useState("");
+  const [purpose, setPurpose] = useState<"personal" | "negocio" | "">("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -78,7 +79,18 @@ export default function DashboardPage() {
       return;
     }
 
-    // 2) Carga el plan de cuentas PUC (función seed_company_puc)
+    // 2) Guarda para qué se usará la cuenta (define los pasos del asistente)
+    const { error: purposeError } = await supabase.rpc("set_company_purpose", {
+      p_company_id: companyId,
+      p_purpose: purpose,
+    });
+    if (purposeError) {
+      setLoading(false);
+      setError(`La empresa se creó, pero no se guardó el propósito: ${purposeError.message}`);
+      return;
+    }
+
+    // 3) Carga el plan de cuentas PUC (función seed_company_puc)
     const { data: total, error: pucError } = await supabase.rpc("seed_company_puc", {
       p_company_id: companyId,
     });
@@ -91,6 +103,7 @@ export default function DashboardPage() {
     setStatus(`Empresa creada y ${total} cuentas cargadas. Ahora configura sus cuentas y saldos.`);
     setName("");
     setNit("");
+    setPurpose("");
     // Siguiente paso obligatorio: cuentas de tesorería y saldos a la fecha de corte
     // La configuración empieza por el perfil tributario (qué impuestos declara y cuándo vencen)
     router.push(`/companies/${companyId}/perfil-tributario`);
@@ -182,6 +195,42 @@ export default function DashboardPage() {
               className="sc-input"
             />
           </label>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1">¿Para qué usarás SimplyCount?</legend>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="purpose"
+                value="personal"
+                required
+                checked={purpose === "personal"}
+                onChange={() => setPurpose("personal")}
+                className="mt-1"
+              />
+              <span>
+                <strong>Contabilidad personal</strong>
+                <span className="block text-sm text-gray-600">
+                  Llevo mis ingresos y gastos, subo mis facturas electrónicas y quiero saber si debo declarar renta.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="purpose"
+                value="negocio"
+                checked={purpose === "negocio"}
+                onChange={() => setPurpose("negocio")}
+                className="mt-1"
+              />
+              <span>
+                <strong>Negocio</strong>
+                <span className="block text-sm text-gray-600">
+                  Tengo empresa o facturo a clientes. Quiero registrar saldos, pagos y salarios, y saber cuáles necesitan factura.
+                </span>
+              </span>
+            </label>
+          </fieldset>
           <button
             type="submit"
             disabled={loading || (quota !== null && quota.used >= quota.allowed)}
