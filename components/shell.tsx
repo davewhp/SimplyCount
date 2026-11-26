@@ -31,7 +31,7 @@ type NavItem = { label: string; path: string; icon: IconName } | { group: string
 type MenuEntry = { label: string; path: string; icon: IconName; mod?: ModuleKey; uses?: "terceros" | "productos" } | { group: string };
 type Panel = { companyId: string; modules: string[] | null; person: PersonKind };
 type Tab = { label: string; href: string; icon: IconName; exact?: boolean };
-type Company = { id: string; name: string; setup_completed: boolean };
+type Company = { id: string; name: string; setup_completed: boolean; purpose: string | null };
 type Pending = { key: string; title: string; detail: string; href: string; tone?: "warn" };
 
 // Menú de la empresa agrupado, para que no crezca desordenado con cada módulo. Solo muestra los módulos
@@ -77,6 +77,24 @@ function companyItems(companyId: string, active: Set<ModuleKey> | null): NavItem
     .filter((e, i) => !("group" in e) || (i + 1 < visible.length && !("group" in visible[i + 1])))
     .map((e) => ("group" in e ? e : { label: e.label, path: e.path, icon: e.icon }));
   if (on.size < MODULE_KEYS.length) items.push({ label: "Agregar módulos", path: `${base}/panel#agregar`, icon: "plus" });
+  return items;
+}
+
+// Cuenta personal: sus tres secciones y Tu panel. Si en Tu panel enciende módulos de negocio, aparecen
+// en medio con sus grupos (sin el grupo Empresa). modules en null = ninguno.
+function personalItems(companyId: string, modules: string[] | null): NavItem[] {
+  const base = `/companies/${companyId}`;
+  const items: NavItem[] = [
+    { label: "Inicio", path: base, icon: "home" },
+    { label: "Ingresos y facturas", path: `${base}/personal`, icon: "receipt" },
+    { label: "Mi renta", path: `${base}/renta`, icon: "scale" },
+  ];
+  if (modules && modules.length > 0) {
+    const biz = companyItems(companyId, activeModules(modules));
+    const cut = biz.findIndex((e) => "group" in e && e.group === "Empresa");
+    items.push(...biz.slice(1, cut < 0 ? undefined : cut));
+  }
+  items.push({ group: "Cuenta" }, { label: "Tu panel", path: `${base}/panel`, icon: "grid" });
   return items;
 }
 
@@ -146,6 +164,8 @@ function moduleTabs(companyId: string | undefined, pathname: string): { label: s
 
 // Ícono que acompaña el título de cada página
 const SECTION_ICONS: [string, IconName][] = [
+  ["/personal", "receipt"],
+  ["/renta", "scale"],
   ["/rentabilidad", "percent"],
   ["/ventas/facturas", "file"],
   ["/ventas/cobros", "coins"],
@@ -271,8 +291,10 @@ function CompanySwitcher({
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
   const cur = companies.find((c) => c.id === current);
-  // Al cambiar de empresa se queda en el mismo módulo (ventas, nómina…)
+  // Al cambiar de empresa se queda en el mismo módulo (ventas, nómina…), si la otra es del mismo tipo
+  // (una cuenta personal no tiene ventas y una empresa no tiene «Mi renta»)
   const section = current ? pathname.slice(`/companies/${current}`.length).split("/")[1] : undefined;
+  const keepSection = (c: Company) => !!section && c.id !== current && (c.purpose === "personal") === (cur?.purpose === "personal");
   return (
     <div className={`sc-dropdown ${className ?? ""}`} ref={ref}>
       <button
@@ -293,7 +315,7 @@ function CompanySwitcher({
           {companies.map((c) => (
             <Link
               key={c.id}
-              href={`/companies/${c.id}${c.id !== current && section ? `/${section}` : ""}`}
+              href={`/companies/${c.id}${keepSection(c) ? `/${section}` : ""}`}
               className="sc-pop-item"
               aria-current={c.id === current ? "page" : undefined}
               role="menuitem"
@@ -387,7 +409,7 @@ export default function Shell({
       const supabase = createSupabaseBrowserClient();
       const [{ data: userData }, { data: comps }] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.from("companies").select("id, name, setup_completed").order("name"),
+        supabase.from("companies").select("id, name, setup_completed, purpose").order("name"),
       ]);
       if (!active) return;
       setEmail(userData.user?.email ?? null);
@@ -418,7 +440,7 @@ export default function Shell({
       const [compRes, draftsRes, dueRes, payRes, stockRes] = await Promise.all([
         supabase
           .from("companies")
-          .select("setup_completed, tax_profile_completed_at, tax_profile_due_at, modules, person_type")
+          .select("setup_completed, tax_profile_completed_at, tax_profile_due_at, modules, person_type, purpose")
           .eq("id", companyId)
           .maybeSingle(),
         supabase.from("journal_entries").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("status", "draft"),
@@ -434,8 +456,34 @@ export default function Shell({
         tax_profile_due_at: string | null;
         modules: string[] | null;
         person_type: PersonKind;
+        purpose: string | null;
       } | null;
       if (tax) setPanel({ companyId, modules: tax.modules, person: tax.person_type });
+      // Cuenta personal: no tiene perfil tributario ni configuración inicial; sus pendientes son otros
+      if (tax?.purpose === "personal") {
+        setTaxGate(null);
+        const [prof, rev] = await Promise.all([
+          supabase.from("personal_profiles").select("has_rut").eq("company_id", companyId).maybeSingle(),
+          supabase.from("personal_invoices").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("kind", "revisar"),
+        ]);
+        if (!active) return;
+        if (!prof.data || prof.data.has_rut === null) {
+          list.push({ key: "rut", title: "¿Tienes RUT?", detail: "Respóndelo para saber qué te aplica", href: `${base}/personal#rut` });
+        }
+        const toReview = rev.count ?? 0;
+        if (toReview > 0) {
+          list.push({
+            key: "revisar",
+            title: `${toReview} factura${toReview === 1 ? "" : "s"} por revisar`,
+            detail: "No aparece tu documento: dinos si es ingreso o compra",
+            href: `${base}/personal/facturas?ver=revisar`,
+            tone: "warn",
+          });
+        }
+        setPending(list);
+        setPendingLoaded(true);
+        return;
+      }
       // Los avisos de un módulo apagado no se muestran
       const on = activeModules(tax?.modules);
       if (tax && !tax.tax_profile_completed_at && tax.tax_profile_due_at) {
@@ -514,7 +562,16 @@ export default function Shell({
   const companyBase = companyId ? `/companies/${companyId}` : "";
   const panelHere = panel && panel.companyId === companyId ? panel : null;
   const active = panelHere ? activeModules(panelHere.modules) : null;
-  const items: NavItem[] = companyId ? companyItems(companyId, active) : GLOBAL_ITEMS;
+  const currentCompany = companyId ? companies.find((c) => c.id === companyId) : undefined;
+  const personal = currentCompany?.purpose === "personal";
+  // Mientras se sabe si es cuenta personal o empresa, solo Inicio: así no aparece un menú que no es
+  const items: NavItem[] = !companyId
+    ? GLOBAL_ITEMS
+    : !currentCompany
+      ? [{ label: "Inicio", path: companyBase, icon: "home" }]
+      : personal
+        ? personalItems(companyId, panelHere ? panelHere.modules : null)
+        : companyItems(companyId, active);
   // Página de un módulo apagado (por ejemplo, desde un enlace guardado)
   const pageModule = companyId ? moduleOfPath(pathname.slice(companyBase.length)) : null;
   const moduleOff = !!(panelHere && panelHere.modules && pageModule && active && !active.has(pageModule));
@@ -532,7 +589,7 @@ export default function Shell({
               <LogoMark size={34} />
               <span>
                 SimplyCount
-                <small>Contabilidad multiempresa</small>
+                <small>{personal && currentCompany ? `${currentCompany.name} · Personal` : "Contabilidad multiempresa"}</small>
               </span>
             </Link>
             {/* Solo en pantallas pequeñas */}

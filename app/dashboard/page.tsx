@@ -9,7 +9,7 @@ import { money } from "@/lib/format";
 import EmptyState from "@/components/empty-state";
 import CompanyProfitability from "@/components/company-profitability";
 
-type Company = { id: string; name: string; nit: string; setup_completed: boolean; tax_profile_completed_at: string | null };
+type Company = { id: string; name: string; nit: string; setup_completed: boolean; tax_profile_completed_at: string | null; purpose: string | null };
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -32,7 +32,7 @@ export default function DashboardPage() {
     await supabase.rpc("accept_my_invitations");
     const { data, error: listError } = await supabase
       .from("companies")
-      .select("id, name, nit, setup_completed, tax_profile_completed_at")
+      .select("id, name, nit, setup_completed, tax_profile_completed_at, purpose")
       .order("name");
     if (listError) {
       setError(`No se pudieron cargar las empresas: ${listError.message}`);
@@ -108,13 +108,14 @@ export default function DashboardPage() {
       return;
     }
 
-    setStatus(`Empresa creada y ${total} cuentas cargadas. Ahora configura sus cuentas y saldos.`);
+    const personal = purpose === "personal";
+    setStatus(personal ? "Cuenta personal creada. Empieza por tu RUT y tus ingresos." : `Empresa creada y ${total} cuentas cargadas. Ahora configura sus cuentas y saldos.`);
     setName("");
     setNit("");
     setPurpose("");
-    // Siguiente paso obligatorio: cuentas de tesorería y saldos a la fecha de corte
-    // La configuración empieza por el perfil tributario (qué impuestos declara y cuándo vencen)
-    router.push(`/companies/${companyId}/perfil-tributario`);
+    // La cuenta personal empieza por sus ingresos y facturas. La empresa, por el perfil tributario
+    // (qué impuestos declara y cuándo vencen) y después las cuentas y saldos de arranque.
+    router.push(`/companies/${companyId}/${personal ? "personal" : "perfil-tributario"}`);
   }
 
 
@@ -153,7 +154,7 @@ export default function DashboardPage() {
         </section>
       )}
 
-      <CompanyProfitability companies={companies} />
+      <CompanyProfitability companies={companies.filter((c) => c.purpose !== "personal")} />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl">Empresas</h2>
@@ -169,10 +170,12 @@ export default function DashboardPage() {
                   <Link href={`/companies/${c.id}`} className="font-medium underline-offset-4 hover:underline">
                     {c.name}
                   </Link>
-                  <span className="ml-2 text-sm text-gray-600">NIT {c.nit}</span>
+                  <span className="ml-2 text-sm text-gray-600">
+                    {c.purpose === "personal" ? `Cuenta personal · ${c.nit}` : `NIT ${c.nit}`}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {(!c.setup_completed || !c.tax_profile_completed_at) && (
+                  {c.purpose !== "personal" && (!c.setup_completed || !c.tax_profile_completed_at) && (
                     <Link
                       href={`/companies/${c.id}/${c.tax_profile_completed_at ? "setup" : "perfil-tributario"}`}
                       className="sc-btn-warn text-sm"
@@ -183,12 +186,25 @@ export default function DashboardPage() {
                   <Link href={`/companies/${c.id}`} className="sc-btn-primary text-sm">
                     Abrir
                   </Link>
-                  <Link href={`/companies/${c.id}/treasury`} className="sc-btn text-sm">
-                    Tesorería
-                  </Link>
-                  <Link href={`/companies/${c.id}/entries`} className="sc-btn text-sm">
-                    Asientos
-                  </Link>
+                  {c.purpose === "personal" ? (
+                    <>
+                      <Link href={`/companies/${c.id}/personal`} className="sc-btn text-sm">
+                        Ingresos y facturas
+                      </Link>
+                      <Link href={`/companies/${c.id}/renta`} className="sc-btn text-sm">
+                        Mi renta
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <Link href={`/companies/${c.id}/treasury`} className="sc-btn text-sm">
+                        Tesorería
+                      </Link>
+                      <Link href={`/companies/${c.id}/entries`} className="sc-btn text-sm">
+                        Asientos
+                      </Link>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
@@ -199,24 +215,6 @@ export default function DashboardPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl">Crear empresa</h2>
         <form onSubmit={handleCreateCompany} className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1">
-            Nombre de la empresa
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="sc-input"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            NIT
-            <input
-              required
-              value={nit}
-              onChange={(e) => setNit(e.target.value)}
-              className="sc-input"
-            />
-          </label>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1">¿Para qué usarás SimplyCount?</legend>
             <label className="flex items-start gap-2">
@@ -253,12 +251,34 @@ export default function DashboardPage() {
               </span>
             </label>
           </fieldset>
+          <label className="flex flex-col gap-1">
+            {purpose === "personal" ? "Tu nombre" : "Nombre de la empresa"}
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="sc-input"
+              autoComplete={purpose === "personal" ? "name" : "organization"}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            {purpose === "personal" ? "Cédula o NIT" : "NIT"}
+            <input
+              required
+              value={nit}
+              onChange={(e) => setNit(e.target.value)}
+              className="sc-input"
+            />
+            {purpose === "personal" && (
+              <small className="text-gray-600">Con este número reconocemos cuáles facturas emitiste tú y cuáles te emitieron.</small>
+            )}
+          </label>
           <button
             type="submit"
             disabled={loading || (quota !== null && quota.used >= quota.allowed)}
             className="sc-btn-primary"
           >
-            {loading ? "Creando..." : "Crear empresa"}
+            {loading ? "Creando..." : purpose === "personal" ? "Crear mi cuenta personal" : "Crear empresa"}
           </button>
         </form>
         {status && <p className="text-green-700">{status}</p>}

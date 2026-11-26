@@ -56,9 +56,9 @@ function statIconName(name: StatIcon): IconName {
   return name === "cost" ? "bars" : name;
 }
 
-export function SummaryStrip({ items }: { items: StatItem[] }) {
+export function SummaryStrip({ items, cols }: { items: StatItem[]; cols?: 3 | 4 }) {
   return (
-    <section className="sc-summary" aria-label="Resumen">
+    <section className="sc-summary" data-cols={cols} aria-label="Resumen">
       {items.map((it) => (
         <div key={it.label} className="sc-stat" data-tone={it.tone ?? "indigo"}>
           <span className="sc-stat-icon" aria-hidden="true">

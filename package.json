@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/payroll/*.test.ts lib/ventas/*.test.ts lib/compras/*.test.ts lib/dian/*.test.ts lib/tax/*.test.ts lib/*.test.ts",
+    "test": "tsx --test lib/payroll/*.test.ts lib/ventas/*.test.ts lib/compras/*.test.ts lib/dian/*.test.ts lib/tax/*.test.ts lib/personal/*.test.ts lib/*.test.ts",
     "demo": "tsx scripts/demo/generar-demo.ts"
   },
   "dependencies": {

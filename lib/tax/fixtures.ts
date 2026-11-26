@@ -1,4 +1,4 @@
-// Valores de la carga inicial (migración 0027), solo para las pruebas y el generador de la demo,
+// Valores de la carga inicial (migraciones 0027 y 0029), solo para las pruebas y el generador de la demo,
 // que corren sin base de datos. La app NO usa este archivo: lee los valores de tax_parameters.
 import { toTaxTable, type TaxRowInput } from "./params";
 
@@ -29,4 +29,7 @@ export const SEED_TAX_TABLE = toTaxTable([
   r("ret_arrendamientos_tarifa", "2024-01-01", null, 3.5),
   r("renta_tope_ingresos_uvt", "2024-01-01", null, 1400),
   r("renta_tope_patrimonio_uvt", "2024-01-01", null, 4500),
+  r("renta_tope_tarjeta_uvt", "2024-01-01", null, 1400),
+  r("renta_tope_compras_uvt", "2024-01-01", null, 1400),
+  r("renta_tope_consignaciones_uvt", "2024-01-01", null, 1400),
 ]);

@@ -23,6 +23,7 @@ import Link from "next/link";
 import { ChartCard, GroupedColumns, INCOME_EXPENSE } from "@/components/charts";
 import { Icon } from "@/components/icons";
 import { EventsCard, IndicatorsCard, PanelHeader, SummaryStrip } from "@/components/panel";
+import PersonalHome from "@/components/personal-home";
 import { activeModules, type ModuleKey } from "@/lib/modules";
 
 type Month = { month: string; income: number; expenses: number; costs: number };
@@ -33,6 +34,7 @@ const KIND: Record<string, string> = { caja: "Caja", banco: "Cuenta corriente", 
 
 export default function InicioClient({ companyId }: { companyId: string }) {
   const [company, setCompany] = useState<{ name: string; nit: string; setup_completed: boolean } | null>(null);
+  const [personalName, setPersonalName] = useState<string | null>(null);
   const [months, setMonths] = useState<Month[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [events, setEvents] = useState<PanelEvent[]>([]);
@@ -56,7 +58,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
       const [compRes, monthsRes, trRes, tbRes, todayRes, draftsRes, empRes, setRes, lastRunRes, dueRes, apRes, stockRes, taxPaidRes] = await Promise.all([
         supabase
           .from("companies")
-          .select("name, nit, setup_completed, vat_responsible, vat_period, person_type, rut_responsibilities, municipality_name, tax_profile_completed_at, modules")
+          .select("name, nit, setup_completed, vat_responsible, vat_period, person_type, rut_responsibilities, municipality_name, tax_profile_completed_at, modules, purpose")
           .eq("id", companyId)
           .single(),
         supabase.rpc("monthly_results", { p_company_id: companyId, p_months: 6 }),
@@ -83,7 +85,12 @@ export default function InicioClient({ companyId }: { companyId: string }) {
         setError(compRes.error.message);
         return;
       }
-      const comp = compRes.data as { name: string; nit: string; setup_completed: boolean };
+      const comp = compRes.data as { name: string; nit: string; setup_completed: boolean; purpose: string | null };
+      // La cuenta personal tiene su propio Inicio
+      if (comp.purpose === "personal") {
+        setPersonalName(comp.name);
+        return;
+      }
       const on = activeModules((compRes.data as { modules: string[] | null }).modules);
       const balances = new Map(
         ((tbRes.data ?? []) as { account_id: string; balance: number }[]).map((r) => [r.account_id, Number(r.balance)]),
@@ -248,6 +255,8 @@ export default function InicioClient({ companyId }: { companyId: string }) {
     const [y, mm] = m.month.split("-").map(Number);
     return { label: monthLabel(y, mm), values: [m.income, m.expenses + m.costs] };
   });
+
+  if (personalName !== null) return <PersonalHome companyId={companyId} name={personalName} />;
 
   return (
     <main className="sc-page sc-page-wide gap-6">

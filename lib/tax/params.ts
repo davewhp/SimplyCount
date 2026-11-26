@@ -19,7 +19,10 @@ export type TaxKey =
   | "ret_arrendamientos_base_uvt"
   | "ret_arrendamientos_tarifa"
   | "renta_tope_ingresos_uvt"
-  | "renta_tope_patrimonio_uvt";
+  | "renta_tope_patrimonio_uvt"
+  | "renta_tope_tarjeta_uvt"
+  | "renta_tope_compras_uvt"
+  | "renta_tope_consignaciones_uvt";
 
 export type TaxUnit = "pesos" | "uvt" | "pct";
 export type TaxGroup = "Valores del año" | "Retención en la fuente" | "Renta de personas naturales";
@@ -38,6 +41,27 @@ export const TAX_PARAMS: Record<TaxKey, { name: string; article: string; unit: T
   ret_arrendamientos_tarifa: { name: "Retención por arrendamientos · tarifa", article: "la tarifa de retención por arrendamientos", unit: "pct", yearly: false, group: "Retención en la fuente" },
   renta_tope_ingresos_uvt: { name: "Tope de ingresos para declarar renta", article: "el tope de ingresos para declarar renta", unit: "uvt", yearly: false, group: "Renta de personas naturales" },
   renta_tope_patrimonio_uvt: { name: "Tope de patrimonio para declarar renta", article: "el tope de patrimonio para declarar renta", unit: "uvt", yearly: false, group: "Renta de personas naturales" },
+  renta_tope_tarjeta_uvt: {
+    name: "Tope de consumos con tarjeta de crédito",
+    article: "el tope de consumos con tarjeta de crédito para declarar renta",
+    unit: "uvt",
+    yearly: false,
+    group: "Renta de personas naturales",
+  },
+  renta_tope_compras_uvt: {
+    name: "Tope de compras y consumos",
+    article: "el tope de compras y consumos para declarar renta",
+    unit: "uvt",
+    yearly: false,
+    group: "Renta de personas naturales",
+  },
+  renta_tope_consignaciones_uvt: {
+    name: "Tope de consignaciones e inversiones",
+    article: "el tope de consignaciones e inversiones para declarar renta",
+    unit: "uvt",
+    yearly: false,
+    group: "Renta de personas naturales",
+  },
 };
 
 export const TAX_KEYS = Object.keys(TAX_PARAMS) as TaxKey[];
