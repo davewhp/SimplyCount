@@ -397,7 +397,19 @@ function subscribeMenu(cb: () => void) {
     window.removeEventListener(MENU_EVENT, cb);
   };
 }
+// Mientras alguien organiza su Inicio, el menú se recoge a solo íconos para dar espacio, sin cambiar lo que la
+// persona dejó escogido; si lo abre a mano, queda abierto
+let organizing = false;
+export function setMenuOrganizing(on: boolean) {
+  if (organizing === on) return;
+  organizing = on;
+  window.dispatchEvent(new Event(MENU_EVENT));
+}
+function stopOrganizing() {
+  organizing = false;
+}
 function readMenu() {
+  if (organizing) return true;
   try {
     return window.localStorage.getItem(MENU_KEY) === "recogido";
   } catch {
@@ -427,6 +439,7 @@ export default function Shell({
   // Con el menú recogido, el nombre de cada opción aparece al pasar el mouse (o al llegar con el teclado)
   const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
   function toggleMenu() {
+    stopOrganizing();
     try {
       window.localStorage.setItem(MENU_KEY, collapsed ? "abierto" : "recogido");
     } catch {

@@ -4415,3 +4415,583 @@ a.sc-log-label:hover {
 }
 
 
+
+/* ===== Inicio a tu medida: tableros en cuadrícula de 12 columnas y modo «Personalizar» ===== */
+/* Cada tablero trae sus columnas para el celular (--sm), pantallas medianas (--md) y grandes (--lg); las filas
+   siempre suman 12, así que todas llegan al mismo borde y toman la altura del tablero más alto. */
+.sc-home {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.sc-home-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.sc-home-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+.sc-tile {
+  grid-column: span var(--sm, 12);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--sc-r-lg);
+}
+@media (min-width: 760px) {
+  .sc-tile {
+    grid-column: span var(--md, 12);
+  }
+}
+@media (min-width: 1100px) {
+  .sc-tile {
+    grid-column: span var(--lg, 12);
+  }
+}
+.sc-tile-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sc-tile-body > * {
+  flex: 1 1 auto;
+}
+.sc-tablero .sc-panel-card-head {
+  margin-bottom: 0.75rem;
+}
+.sc-tablero-msg {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--sc-ink-2);
+}
+.sc-tablero-msg[data-tone="warn"] {
+  color: var(--sc-coral-text);
+}
+.sc-chart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+.sc-seg.sc-seg-sm {
+  padding: 2px;
+}
+.sc-seg.sc-seg-sm button {
+  min-height: 28px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.78rem;
+}
+/* Listas cortas dentro de un tablero: nombre y detalle a la izquierda, cifra a la derecha */
+.sc-tlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sc-tlist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--sc-cell-line);
+}
+.sc-tlist li:first-child {
+  padding-top: 0.1rem;
+}
+.sc-tlist li:last-child {
+  border-bottom: 0;
+}
+.sc-tlist-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.sc-tlist-main strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  color: var(--sc-ink);
+}
+.sc-tlist-main small {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--sc-ink-3);
+}
+.sc-tlist-value {
+  flex: none;
+  font-size: 0.88rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sc-ink);
+}
+.sc-tlist [data-tone="warn"] {
+  color: var(--sc-coral-text);
+  font-weight: 600;
+}
+.sc-tlist [data-tone="good"] {
+  color: var(--sc-mint-text);
+}
+.sc-tlist-more {
+  margin: 0.5rem 0 0;
+  font-size: 0.78rem;
+  color: var(--sc-ink-3);
+}
+/* Una cifra con su estado (nómina del mes) */
+.sc-tfigure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.sc-tfigure-label {
+  font-size: 0.8rem;
+  color: var(--sc-ink-2);
+}
+.sc-tfigure-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sc-ink);
+}
+.sc-tfigure-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--sc-ink-3);
+}
+.sc-home-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 2.5rem 1rem;
+  border: 1.5px dashed var(--sc-line-2);
+  border-radius: var(--sc-r-lg);
+  color: var(--sc-ink-2);
+  text-align: center;
+}
+.sc-home-empty p {
+  margin: 0;
+}
+
+/* Barra de «Personalizando tu Inicio» */
+.sc-editbar {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  padding: 0.7rem 0.8rem 0.7rem 1rem;
+  border-radius: var(--sc-r-lg);
+  background: var(--sc-ink);
+  color: #ffffff;
+  box-shadow: var(--sc-shadow-lg);
+}
+.sc-editbar-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.sc-editbar p {
+  flex: 1 1 18rem;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.sc-editbar small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+.sc-editbar small[data-tone="warn"] {
+  color: #ffc2c5;
+}
+.sc-editbar-narrow {
+  display: none;
+}
+.sc-editbar-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.sc-editbar-ghost,
+.sc-editbar-done {
+  min-height: 38px;
+  padding: 0.45rem 1rem;
+  border-radius: var(--sc-r);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sc-editbar-ghost {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: transparent;
+  color: #ffffff;
+}
+.sc-editbar-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.sc-editbar-ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sc-editbar-done {
+  border: 0;
+  background: #ffffff;
+  color: var(--sc-ink);
+}
+.sc-editbar-done:hover {
+  background: var(--sc-indigo-50);
+}
+.sc-editbar button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+@media (max-width: 759px) {
+  .sc-editbar-wide {
+    display: none;
+  }
+  .sc-editbar-narrow {
+    display: inline;
+  }
+  .sc-editbar-actions {
+    width: 100%;
+  }
+  .sc-editbar-actions > * {
+    flex: 1;
+  }
+}
+
+/* Tableros mientras se organizan: borde punteado, mover desde ⠿, quitar con ×, tamaño desde la esquina */
+.sc-home[data-editing] .sc-tile {
+  background: #ffffff;
+  outline: 1.5px dashed var(--sc-line-2);
+  outline-offset: 0;
+}
+.sc-home[data-editing] .sc-tile-body {
+  pointer-events: none;
+  user-select: none;
+}
+.sc-home[data-editing] .sc-tile-body > * {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+.sc-home[data-editing] .sc-tile-body .sc-panel-card,
+.sc-home[data-editing] .sc-tile-body .sc-stat {
+  padding-top: 0.35rem;
+}
+.sc-home[data-editing] .sc-tile[data-selected] {
+  outline: 2px solid var(--sc-ink);
+}
+.sc-home[data-editing] .sc-tile[data-dragging] {
+  z-index: 3;
+  outline: 2px solid var(--sc-ink);
+  box-shadow: var(--sc-shadow-lg);
+}
+.sc-tile-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.4rem 0.45rem 0 0.4rem;
+}
+.sc-tile-grip,
+.sc-tile-x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-ink-3);
+  cursor: pointer;
+}
+.sc-tile-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.sc-tile[data-dragging] .sc-tile-grip {
+  cursor: grabbing;
+}
+.sc-tile-grip:hover,
+.sc-tile-grip:focus-visible {
+  background: var(--sc-row);
+  color: var(--sc-ink);
+}
+.sc-tile-x:hover,
+.sc-tile-x:focus-visible {
+  background: var(--sc-coral-50);
+  color: var(--sc-coral-text);
+}
+.sc-tile-grip:focus-visible,
+.sc-tile-x:focus-visible {
+  outline: 2px solid var(--sc-ink);
+  outline-offset: 1px;
+}
+.sc-seg.sc-tile-size {
+  flex-wrap: wrap;
+  width: auto;
+  margin: 0.3rem 0.7rem 0;
+  padding: 2px;
+}
+.sc-seg.sc-tile-size button {
+  min-height: 28px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.78rem;
+}
+.sc-tile-resize {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 18px;
+  height: 18px;
+  border-right: 2px solid var(--sc-ink-3);
+  border-bottom: 2px solid var(--sc-ink-3);
+  border-bottom-right-radius: 6px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.sc-tile-resize:hover {
+  border-color: var(--sc-ink);
+}
+/* El tamaño solo cambia algo en pantallas medianas y grandes */
+@media (max-width: 759px) {
+  .sc-tile-resize,
+  .sc-seg.sc-tile-size {
+    display: none;
+  }
+}
+
+/* Catálogo para agregar tableros: al lado en pantallas grandes, arriba y plegable en las demás */
+.sc-home-catalog {
+  padding: 0.9rem;
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-r-lg);
+  background: #ffffff;
+  box-shadow: var(--sc-shadow);
+}
+.sc-home-catalog-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--sc-ink);
+}
+.sc-home-catalog-empty {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--sc-ink-2);
+}
+.sc-home-catalog ul {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sc-home-catalog li button {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.45rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sc-home-catalog li button:hover,
+.sc-home-catalog li button:focus-visible {
+  background: var(--sc-row);
+}
+.sc-home-catalog li button:focus-visible {
+  outline: 2px solid var(--sc-ink);
+  outline-offset: -2px;
+}
+.sc-cat-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--sc-indigo-50);
+  color: var(--sc-ink);
+}
+.sc-cat-text {
+  min-width: 0;
+}
+.sc-cat-text strong {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--sc-ink);
+}
+.sc-cat-text small {
+  display: block;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--sc-ink-3);
+}
+.sc-cat-plus {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sc-ink);
+  color: #ffffff;
+}
+.sc-home-catalog-toggle {
+  display: none;
+}
+@media (min-width: 1240px) {
+  .sc-home[data-editing] .sc-home-body {
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
+  }
+  .sc-home-catalog {
+    position: sticky;
+    top: 6rem;
+    max-height: calc(100vh - 7.5rem);
+    overflow: auto;
+  }
+}
+@media (max-width: 1239px) {
+  .sc-home-catalog {
+    order: -1;
+    padding: 0.4rem;
+  }
+  .sc-home-catalog-title {
+    display: none;
+  }
+  .sc-home-catalog-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.4rem 0.6rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 650;
+    color: var(--sc-ink);
+    cursor: pointer;
+  }
+  .sc-home-catalog-toggle > span:first-child {
+    flex: 1;
+    text-align: left;
+  }
+  .sc-home-catalog-count {
+    min-width: 1.5rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--sc-row);
+    font-size: 0.78rem;
+    text-align: center;
+  }
+  .sc-home-catalog:not([data-open]) ul,
+  .sc-home-catalog:not([data-open]) .sc-home-catalog-empty {
+    display: none;
+  }
+  .sc-home-catalog[data-open] ul {
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    margin-top: 0.3rem;
+  }
+  .sc-home-catalog[data-open] .sc-home-catalog-empty {
+    padding: 0.4rem 0.6rem 0.6rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-home .sc-tile-body > * {
+    animation: none;
+  }
+}
+/* Gráficas que llenan su tablero: crecen hasta el alto de la fila sin estirarla */
+.sc-tile-body > .sc-panel-card {
+  display: flex;
+  flex-direction: column;
+}
+.sc-chart[data-fill] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.sc-chart[data-fill] .sc-chart-plot {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 220px;
+}
+.sc-chart[data-fill] .sc-chart-plot > svg {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+.sc-events-more {
+  align-self: flex-start;
+  margin-top: 0.6rem;
+}
+.sc-tlist li.sc-tlist-total {
+  margin-top: 0.15rem;
+  border-top: 1.5px solid var(--sc-ink);
+  border-bottom: 0;
+}
+/* Tableros angostos (pequeño en pantalla mediana-grande): sin íconos en las listas para que quepan las cifras */
+.sc-tile-body {
+  container: sc-tile / inline-size;
+}
+@container sc-tile (max-width: 300px) {
+  .sc-indicators li,
+  .sc-events li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.6rem;
+  }
+  .sc-ind-icon,
+  .sc-ev-icon {
+    display: none;
+  }
+  .sc-panel-card {
+    padding-inline: 1rem;
+  }
+}
+.sc-tlist li:has(+ .sc-tlist-total) {
+  border-bottom: 0;
+}
+.sc-editbar:focus {
+  outline: none;
+}
+.sc-editbar:focus-visible {
+  outline: 2px solid var(--sc-ink);
+  outline-offset: 3px;
+}

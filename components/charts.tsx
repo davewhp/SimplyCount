@@ -26,6 +26,20 @@ export function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
+// Alto disponible para la gráfica cuando llena su tarjeta (tableros del Inicio en filas parejas)
+function useHeight<T extends HTMLElement>(on: boolean) {
+  const ref = useRef<T>(null);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !on) return;
+    const ro = new ResizeObserver((entries) => setHeight(Math.floor(entries[0].contentRect.height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [on]);
+  return [ref, height] as const;
+}
+
 // Escala "bonita" de 0 a un tope redondo, con 4 divisiones
 function niceScale(max: number) {
   if (!(max > 0)) return { top: 1, ticks: [0] };
@@ -44,11 +58,13 @@ export function ChartCard({
   title,
   subtitle,
   table,
+  actions,
   children,
 }: {
   title: string;
   subtitle?: string;
   table: { columns: string[]; rows: string[][] };
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
@@ -59,9 +75,12 @@ export function ChartCard({
           <h3>{title}</h3>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        <button type="button" className="sc-link-btn" onClick={() => setAsTable((v) => !v)}>
-          {asTable ? "Ver gráfica" : "Ver tabla"}
-        </button>
+        <div className="sc-chart-actions">
+          {actions}
+          <button type="button" className="sc-link-btn" onClick={() => setAsTable((v) => !v)}>
+            {asTable ? "Ver gráfica" : "Ver tabla"}
+          </button>
+        </div>
       </header>
       {asTable ? (
         <table className="sc-entry-table w-full text-sm">
@@ -188,25 +207,30 @@ export function LineAreaChart({
   );
 }
 
-// Columnas agrupadas: dos series por mes, con leyenda
+// Columnas agrupadas: dos series por mes, con leyenda. Con fill, la gráfica crece hasta el alto de su tarjeta.
+// Si los meses no caben, se rotula uno sí y uno no (siempre el último); el detalle sale al pasar el cursor.
 export function GroupedColumns({
   data,
   series,
   colors = SERIES,
   format,
   axisFormat,
+  fill = false,
 }: {
   data: { label: string; values: number[] }[];
   series: string[];
   colors?: string[];
   format: (n: number) => string;
   axisFormat: (n: number) => string;
+  fill?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
+  const [plotRef, room] = useHeight<HTMLDivElement>(fill);
   const [active, setActive] = useState<number | null>(null);
+  const height = fill ? Math.max(H, Math.min(room, 420)) : H;
   const n = data.length;
   const plotW = Math.max(0, width - M.left - M.right);
-  const plotH = H - M.top - M.bottom;
+  const plotH = height - M.top - M.bottom;
   const { top, ticks } = niceScale(Math.max(0, ...data.flatMap((d) => d.values)));
   const band = n > 0 ? plotW / n : 0;
   const barW = Math.max(4, Math.min(24, (band - 16) / series.length - 2));
@@ -223,7 +247,7 @@ export function GroupedColumns({
   };
 
   return (
-    <div ref={ref} className="sc-chart">
+    <div ref={ref} className="sc-chart" data-fill={fill || undefined}>
       <div className="sc-legend">
         {series.map((s, i) => (
           <span key={s}>
@@ -232,52 +256,56 @@ export function GroupedColumns({
           </span>
         ))}
       </div>
-      {width > 0 && (
-        <svg
-          width={width}
-          height={H}
-          role="img"
-          aria-label={data.map((d) => `${d.label}: ${series.map((s, i) => `${s} ${format(d.values[i])}`).join(", ")}`).join("; ")}
-          tabIndex={0}
-          onPointerLeave={() => setActive(null)}
-          onFocus={() => setActive(n - 1)}
-          onBlur={() => setActive(null)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") setActive((a) => Math.max(0, (a ?? n - 1) - 1));
-            if (e.key === "ArrowRight") setActive((a) => Math.min(n - 1, (a ?? 0) + 1));
-          }}
-        >
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
-              <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={AXIS}>
-                {axisFormat(t)}
-              </text>
-            </g>
-          ))}
-          {data.map((d, i) => {
-            const gx = M.left + i * band + (band - groupW) / 2;
-            return (
-              <g key={d.label} opacity={active === null || active === i ? 1 : 0.55}>
-                {d.values.map((v, s) => (
-                  <path key={s} d={column(gx + s * (barW + 2), v)} fill={colors[s]} />
-                ))}
-                <text x={M.left + i * band + band / 2} y={H - 8} textAnchor="middle" fontSize={11} fill={AXIS}>
-                  {d.label}
+      <div ref={plotRef} className="sc-chart-plot">
+        {width > 0 && (
+          <svg
+            width={width}
+            height={height}
+            role="img"
+            aria-label={data.map((d) => `${d.label}: ${series.map((s, i) => `${s} ${format(d.values[i])}`).join(", ")}`).join("; ")}
+            tabIndex={0}
+            onPointerLeave={() => setActive(null)}
+            onFocus={() => setActive(n - 1)}
+            onBlur={() => setActive(null)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") setActive((a) => Math.max(0, (a ?? n - 1) - 1));
+              if (e.key === "ArrowRight") setActive((a) => Math.min(n - 1, (a ?? 0) + 1));
+            }}
+          >
+            {ticks.map((t) => (
+              <g key={t}>
+                <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
+                <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={AXIS}>
+                  {axisFormat(t)}
                 </text>
-                <rect
-                  x={M.left + i * band}
-                  y={M.top}
-                  width={band}
-                  height={plotH}
-                  fill="transparent"
-                  onPointerEnter={() => setActive(i)}
-                />
               </g>
-            );
-          })}
-        </svg>
-      )}
+            ))}
+            {data.map((d, i) => {
+              const gx = M.left + i * band + (band - groupW) / 2;
+              return (
+                <g key={d.label} opacity={active === null || active === i ? 1 : 0.55}>
+                  {d.values.map((v, s) => (
+                    <path key={s} d={column(gx + s * (barW + 2), v)} fill={colors[s]} />
+                  ))}
+                  {(band >= 46 || (n - 1 - i) % 2 === 0) && (
+                    <text x={M.left + i * band + band / 2} y={height - 8} textAnchor="middle" fontSize={11} fill={AXIS}>
+                      {d.label}
+                    </text>
+                  )}
+                  <rect
+                    x={M.left + i * band}
+                    y={M.top}
+                    width={band}
+                    height={plotH}
+                    fill="transparent"
+                    onPointerEnter={() => setActive(i)}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        )}
+      </div>
       {active !== null && width > 0 && (
         <div
           className="sc-tooltip"

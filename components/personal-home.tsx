@@ -1,11 +1,15 @@
 "use client";
 
 // Inicio de la cuenta personal: cómo van los ingresos y las compras del año, si va camino a declarar
-// renta, sus cuatro pasos y los valores del año (UVT y topes).
+// renta, sus cuatro pasos y los valores del año (UVT y topes). Cada persona lo arma a su medida.
 import Link from "next/link";
 import { useMemo } from "react";
 import { Icon } from "@/components/icons";
-import { EventsCard, IndicatorsCard, PanelHeader, SummaryStrip } from "@/components/panel";
+import { EventsCard, IndicatorsCard, PanelHeader, StatCard } from "@/components/panel";
+import { InicioGrid } from "@/components/inicio/inicio-grid";
+import { usePersonalizar } from "@/components/inicio/use-personalizar";
+import { inicioDeSiempre, type Item } from "@/lib/inicio/tableros";
+import { useInicioGuardado } from "@/lib/inicio/use-inicio";
 import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { rentaCheck, rentaYear, yearTotals } from "@/lib/personal/renta";
@@ -13,7 +17,11 @@ import { usePersonal } from "@/lib/personal/use-personal";
 import { valueOn } from "@/lib/tax/params";
 import { useTaxTable } from "@/lib/tax/use-tax-table";
 
-export default function PersonalHome({ companyId, name }: { companyId: string; name: string }) {
+const PREDETERMINADO = inicioDeSiempre("personal");
+
+export default function PersonalHome({ companyId, name, guardado }: { companyId: string; name: string; guardado?: unknown }) {
+  const { items, setItems, flush, estado } = useInicioGuardado(companyId, "personal", guardado);
+  const { editing, start, done } = usePersonalizar(flush);
   const today = todayBogota();
   const year = rentaYear(today);
   const { data, error } = usePersonal(companyId, year);
@@ -95,15 +103,59 @@ export default function PersonalHome({ companyId, name }: { companyId: string; n
       ]
     : [];
 
+  const tablero = (it: Item) => {
+    switch (it.id) {
+      case "p_ingresos":
+        return (
+          <StatCard
+            as="section"
+            item={{ label: `Ingresos de ${year}`, value: totals ? money(totals.ingresos) : "…", icon: "up", tone: "mint", hint: totals ? `${money(totals.facturado)} con factura` : undefined }}
+          />
+        );
+      case "p_compras":
+        return (
+          <StatCard
+            as="section"
+            item={{ label: `Compras de ${year}`, value: totals ? money(totals.compras) : "…", icon: "down", tone: "coral", hint: totals ? `${totals.facturas} factura(s)` : undefined }}
+          />
+        );
+      case "p_renta":
+        return <StatCard as="section" item={{ label: `Renta ${year}`, value: renta, icon: "scale", tone: "lav", hint: "Mira el detalle en Mi renta" }} />;
+      case "p_pasos":
+        return <EventsCard title="Tus pasos" events={steps} empty="Cargando…" />;
+      case "p_topes":
+        return (
+          <IndicatorsCard
+            title="Valores del año"
+            items={[
+              { label: "UVT", sub: `Unidad de valor tributario · ${year}`, value: uvt === null ? (table ? "Por confirmar" : "…") : money(uvt) },
+              { label: "Tope de ingresos", sub: `${topeIngresos?.toLocaleString("es-CO") ?? "—"} UVT · para declarar renta`, value: table ? pesos(topeIngresos) : "…" },
+              { label: "Tope de patrimonio", sub: `${topePatrimonio?.toLocaleString("es-CO") ?? "—"} UVT · al 31 de diciembre`, value: table ? pesos(topePatrimonio) : "…" },
+            ]}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <main className="sc-page sc-page-wide gap-6">
       <PanelHeader
         name={name}
         subtitle={`Así van tus cuentas de ${year}.`}
         actions={
-          <Link href={`${base}/personal#facturas`} className="sc-btn-primary">
-            <Icon name="upload" size={18} /> Subir facturas
-          </Link>
+          editing ? undefined : (
+            <>
+              <button type="button" id="sc-personalizar" className="sc-btn" onClick={start} disabled={!items}>
+                <Icon name="grid" size={18} />
+                Personalizar
+              </button>
+              <Link href={`${base}/personal#facturas`} className="sc-btn-primary">
+                <Icon name="upload" size={18} /> Subir facturas
+              </Link>
+            </>
+          )
         }
       />
       {error && (
@@ -111,28 +163,22 @@ export default function PersonalHome({ companyId, name }: { companyId: string; n
           {error}
         </p>
       )}
-      <SummaryStrip
-        cols={3}
-        items={[
-          { label: `Ingresos de ${year}`, value: totals ? money(totals.ingresos) : "…", icon: "up", tone: "mint", hint: totals ? `${money(totals.facturado)} con factura` : undefined },
-          { label: `Compras de ${year}`, value: totals ? money(totals.compras) : "…", icon: "down", tone: "coral", hint: totals ? `${totals.facturas} factura(s)` : undefined },
-          { label: `Renta ${year}`, value: renta, icon: "scale", tone: "lav", hint: "Mira el detalle en Mi renta" },
-        ]}
-      />
-      <div className="sc-panel-grid">
-        <div className="sc-panel-col">
-          <EventsCard title="Tus pasos" events={steps} empty="Cargando…" />
-        </div>
-        <div className="sc-panel-col">
-          <IndicatorsCard
-            items={[
-              { label: "UVT", sub: `Unidad de valor tributario · ${year}`, value: uvt === null ? (table ? "Por confirmar" : "…") : money(uvt) },
-              { label: "Tope de ingresos", sub: `${topeIngresos?.toLocaleString("es-CO") ?? "—"} UVT · para declarar renta`, value: table ? pesos(topeIngresos) : "…" },
-              { label: "Tope de patrimonio", sub: `${topePatrimonio?.toLocaleString("es-CO") ?? "—"} UVT · al 31 de diciembre`, value: table ? pesos(topePatrimonio) : "…" },
-            ]}
-          />
-        </div>
-      </div>
+      {items ? (
+        <InicioGrid
+          scope="personal"
+          items={items}
+          on={null}
+          editing={editing}
+          estado={estado}
+          porDefecto={PREDETERMINADO}
+          onChange={setItems}
+          onDone={done}
+          onEdit={start}
+          render={tablero}
+        />
+      ) : (
+        <p className="sc-tablero-msg">Cargando tu Inicio…</p>
+      )}
     </main>
   );
 }

@@ -1,5 +1,8 @@
+"use client";
+
 // Piezas del panel de inicio: saludo, indicadores del mes, indicadores y eventos próximos.
 import Link from "next/link";
+import { useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 
 export function greeting() {
@@ -56,34 +59,40 @@ function statIconName(name: StatIcon): IconName {
   return name === "cost" ? "bars" : name;
 }
 
+export function StatCard({ item: it, as: Tag = "div" }: { item: StatItem; as?: "div" | "section" }) {
+  return (
+    <Tag className="sc-stat" data-tone={it.tone ?? "indigo"} aria-label={Tag === "section" ? it.label : undefined}>
+      <span className="sc-stat-icon" aria-hidden="true">
+        <Icon name={statIconName(it.icon)} size={22} />
+      </span>
+      <span className="sc-stat-label">{it.label}</span>
+      <span className="sc-stat-value">{it.value}</span>
+      {it.hint && (
+        <span className="sc-stat-hint" data-trend={it.trend}>
+          {it.trendIcon && <Icon name={it.trendIcon} size={14} stroke={2} />}
+          {it.hint}
+        </span>
+      )}
+    </Tag>
+  );
+}
+
 export function SummaryStrip({ items, cols }: { items: StatItem[]; cols?: 3 | 4 }) {
   return (
     <section className="sc-summary" data-cols={cols} aria-label="Resumen">
       {items.map((it) => (
-        <div key={it.label} className="sc-stat" data-tone={it.tone ?? "indigo"}>
-          <span className="sc-stat-icon" aria-hidden="true">
-            <Icon name={statIconName(it.icon)} size={22} />
-          </span>
-          <span className="sc-stat-label">{it.label}</span>
-          <span className="sc-stat-value">{it.value}</span>
-          {it.hint && (
-            <span className="sc-stat-hint" data-trend={it.trend}>
-              {it.trendIcon && <Icon name={it.trendIcon} size={14} stroke={2} />}
-              {it.hint}
-            </span>
-          )}
-        </div>
+        <StatCard key={it.label} item={it} />
       ))}
     </section>
   );
 }
 
-export function IndicatorsCard({ items }: { items: { label: string; sub: string; value: string }[] }) {
+export function IndicatorsCard({ items, title = "Indicadores" }: { items: { label: string; sub: string; value: string }[]; title?: string }) {
   return (
     <section className="sc-panel-card">
       <header className="sc-panel-card-head">
         <div>
-          <h3>Indicadores</h3>
+          <h3>{title}</h3>
         </div>
       </header>
       <ul className="sc-indicators">
@@ -108,11 +117,15 @@ export function EventsCard({
   title = "Eventos próximos",
   events,
   empty,
+  max,
 }: {
   title?: string;
   events: { key: string; when: string; title: string; detail: string; href?: string; tone?: "warn"; action?: string }[];
   empty: string;
+  max?: number; // muestra los primeros y un botón para ver los demás
 }) {
+  const [all, setAll] = useState(false);
+  const shown = max && !all ? events.slice(0, max) : events;
   return (
     <section className="sc-panel-card">
       <header className="sc-panel-card-head">
@@ -124,7 +137,7 @@ export function EventsCard({
         <p className="text-sm text-gray-600">{empty}</p>
       ) : (
         <ul className="sc-events">
-          {events.map((ev) => (
+          {shown.map((ev) => (
             <li key={ev.key} data-tone={ev.tone}>
               <span className="sc-ev-icon" aria-hidden="true">
                 <Icon name={ev.tone === "warn" ? "alert" : "calendar"} size={19} />
@@ -142,6 +155,11 @@ export function EventsCard({
             </li>
           ))}
         </ul>
+      )}
+      {max !== undefined && events.length > max && (
+        <button type="button" className="sc-link-btn sc-events-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? "Ver menos" : `Ver ${events.length - max} más`}
+        </button>
       )}
     </section>
   );
