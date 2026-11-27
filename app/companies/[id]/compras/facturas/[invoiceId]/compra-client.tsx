@@ -293,7 +293,6 @@ export default function CompraClient({ companyId, invoiceId, notice }: { company
               <thead>
                 <tr>
                   <th className="text-left">Descripción</th>
-                  <th className="text-left">Va a</th>
                   <th className="text-right">Cant.</th>
                   <th className="text-right">Costo</th>
                   <th className="text-right">IVA</th>
@@ -305,11 +304,11 @@ export default function CompraClient({ companyId, invoiceId, notice }: { company
                   <tr key={l.id}>
                     <td>
                       {l.description}
-                      {l.discount_pct > 0 && <span className="sc-cell-sub">Descuento {l.discount_pct} %</span>}
-                    </td>
-                    <td>
-                      {l.line_type === "inventario" ? "Inventario" : l.account_name}
-                      <span className="sc-cell-sub">{l.account_code}</span>
+                      <span className="sc-cell-sub">
+                        Va a {l.line_type === "inventario" ? "Inventario" : l.account_name}
+                        <span className="sc-code">{l.account_code}</span>
+                        {l.discount_pct > 0 && ` · descuento ${l.discount_pct} %`}
+                      </span>
                     </td>
                     <td className="text-right">{l.quantity.toLocaleString("es-CO")}</td>
                     <td className="text-right">{money(l.unit_price)}</td>

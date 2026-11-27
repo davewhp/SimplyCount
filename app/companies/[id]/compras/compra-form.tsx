@@ -589,7 +589,7 @@ export default function CompraForm({ companyId, invoiceId }: { companyId: string
                       </p>
                     )}
                     {l.lineType === "gasto" && l.accountCode && validAccount(l.accountCode) && (
-                      <p className="sc-pline-hint">Cuenta {l.accountCode} · {l.accountName || expenseName(l.accountCode)}</p>
+                      <p className="sc-pline-hint">Cuenta: {l.accountName || expenseName(l.accountCode)} · {l.accountCode}</p>
                     )}
                   </div>
                 );

@@ -4,13 +4,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { inRange, rangeLabel } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { paymentLabel } from "@/lib/compras/calc";
 import { downloadXlsx, fileName } from "@/lib/xlsx";
 import EmptyState from "@/components/empty-state";
 import { Icon } from "@/components/icons";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { METHOD_LABEL, StatusTag } from "@/components/ventas-ui";
 
 type Pay = {
@@ -36,6 +38,8 @@ export default function PagosClient({ companyId }: { companyId: string }) {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const { selection, range, setSelection } = useDateFilter({ screen: "compras-pagos", companyId, today, defaultValue: { kind: "preset", key: "todo" } });
+  const shown = rows.filter((p) => inRange(p.payment_date, range));
 
   useEffect(() => {
     let active = true;
@@ -86,14 +90,17 @@ export default function PagosClient({ companyId }: { companyId: string }) {
       {
         name: "Pagos",
         rows: [
+          [`Pagos a proveedores · ${rangeLabel(range)}`],
+          [],
           ["Comprobante", "Fecha", "Proveedor", "Cuenta", "Medio", "Referencia", "Valor", "Estado"],
-          ...rows.map((p) => [paymentLabel(p.number), p.payment_date, names[p.tercero_id] ?? "", p.treasury_accounts?.name ?? "", METHOD_LABEL[p.method] ?? p.method, p.reference ?? "", p.amount, p.status === "voided" ? "Anulado" : "Registrado"]),
+          ...shown.map((p) => [paymentLabel(p.number), p.payment_date, names[p.tercero_id] ?? "", p.treasury_accounts?.name ?? "", METHOD_LABEL[p.method] ?? p.method, p.reference ?? "", p.amount, p.status === "voided" ? "Anulado" : "Registrado"]),
         ],
+        boldRows: [0, 2],
       },
     ]);
   }
 
-  const posted = rows.filter((p) => p.status === "posted");
+  const posted = shown.filter((p) => p.status === "posted");
   return (
     <main className="sc-page sc-page-wide">
       <header className="sc-head-row">
@@ -102,7 +109,7 @@ export default function PagosClient({ companyId }: { companyId: string }) {
           <p className="text-sm text-gray-600">Cada pago descuenta lo que le debes al proveedor y sale de tu banco o caja.</p>
         </div>
         <span className="flex flex-wrap gap-2">
-          <button type="button" className="sc-btn" onClick={exportar} disabled={!rows.length}>
+          <button type="button" className="sc-btn" onClick={exportar} disabled={!shown.length}>
             <Icon name="down" size={18} />
             Exportar a Excel
           </button>
@@ -119,34 +126,45 @@ export default function PagosClient({ companyId }: { companyId: string }) {
       {loaded && rows.length === 0 ? (
         <EmptyState title="Todavía no has registrado pagos">Cuando le pagues a un proveedor, regístralo aquí para que la deuda baje.</EmptyState>
       ) : (
+        <>
+        <DateFilter
+          value={selection}
+          onChange={setSelection}
+          today={today}
+          presets={["todo", "mes", "mes-anterior", "anio"]}
+          summary={plural(shown.length, "pago", "pagos")}
+          label="Fecha de los pagos"
+        />
         <div className="sc-card sc-table-box p-0">
           <table className="w-full text-sm">
             <thead>
               <tr>
                 <th className="text-left">Comprobante</th>
-                <th className="text-left">Fecha</th>
+                <th className="text-center">Fecha</th>
                 <th className="text-left">Proveedor</th>
-                <th className="text-left">Desde</th>
+                <th className="text-left">Salió de</th>
                 <th className="text-right">Valor</th>
-                <th className="text-left">Estado</th>
-                <th />
+                <th className="text-center">Estado</th>
+                <th className="text-right">
+                  <span className="sr-only">Acciones</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <strong>{paymentLabel(p.number)}</strong>
                     {p.reference && <span className="sc-cell-sub">{p.reference}</span>}
                   </td>
-                  <td>{shortDate(p.payment_date)}</td>
+                  <td className="text-center">{shortDate(p.payment_date)}</td>
                   <td>{names[p.tercero_id]}</td>
                   <td>
                     {p.treasury_accounts?.name}
                     <span className="sc-cell-sub">{METHOD_LABEL[p.method] ?? p.method}</span>
                   </td>
                   <td className="text-right">{money(p.amount)}</td>
-                  <td>{p.status === "voided" ? <StatusTag status="reversed">Anulado</StatusTag> : <StatusTag status="posted">Registrado</StatusTag>}</td>
+                  <td className="text-center">{p.status === "voided" ? <StatusTag status="reversed">Anulado</StatusTag> : <StatusTag status="posted">Registrado</StatusTag>}</td>
                   <td className="text-right">
                     {canWrite && p.status === "posted" && (
                       <button type="button" className="sc-btn sc-btn-sm" disabled={busy} onClick={() => anular(p)}>
@@ -156,14 +174,23 @@ export default function PagosClient({ companyId }: { companyId: string }) {
                   </td>
                 </tr>
               ))}
-              <tr className="is-total">
-                <td colSpan={4}>{posted.length} pago(s) vigentes</td>
-                <td className="text-right">{money(posted.reduce((s, p) => s + p.amount, 0))}</td>
-                <td colSpan={2} />
-              </tr>
+              {shown.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="text-gray-600">
+                    No hay pagos en estas fechas.
+                  </td>
+                </tr>
+              ) : (
+                <tr className="is-total">
+                  <td colSpan={4}>Total vigentes · {plural(posted.length, "pago", "pagos")}</td>
+                  <td className="text-right">{money(posted.reduce((s, p) => s + p.amount, 0))}</td>
+                  <td colSpan={2} />
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+        </>
       )}
     </main>
   );

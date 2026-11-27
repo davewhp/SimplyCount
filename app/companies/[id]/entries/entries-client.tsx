@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
+import { inRange } from "@/lib/periodos";
+import { plural } from "@/lib/format";
 
 type Nature = "debit" | "credit";
 type Role = "owner" | "accountant" | "viewer";
@@ -75,6 +78,9 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const today = todayBogota();
+  const { selection, range, setSelection } = useDateFilter({ screen: "asientos", companyId, today, defaultValue: { kind: "preset", key: "mes" } });
+  const shownEntries = entries.filter((en) => inRange(en.entry_date, range));
 
   const canWrite = role === "owner" || role === "accountant";
 
@@ -644,11 +650,23 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
             Anulado: se canceló con un asiento al revés; los dos quedan en el libro para que se vea qué pasó.
           </InfoTip>
         </h2>
+        {entries.length > 0 && (
+          <DateFilter
+            value={selection}
+            onChange={setSelection}
+            today={today}
+            presets={["todo", "mes", "mes-anterior", "anio"]}
+            summary={plural(shownEntries.length, "asiento", "asientos")}
+            label="Fecha de los asientos"
+          />
+        )}
         {loaded && entries.length === 0 ? (
           <EmptyState title="Aún no hay asientos">Registra el primero con el formulario de arriba.</EmptyState>
+        ) : loaded && shownEntries.length === 0 ? (
+          <p className="sc-alert">No hay asientos en estas fechas. Prueba con otro periodo o con «Todo».</p>
         ) : (
           <ul className="flex flex-col gap-3">
-            {entries.map((en) => {
+            {shownEntries.map((en) => {
               const st = entryStatus(en);
               const sumDebit = en.journal_lines.reduce((s, jl) => s + Number(jl.debit), 0);
               const sumCredit = en.journal_lines.reduce((s, jl) => s + Number(jl.credit), 0);
@@ -696,7 +714,8 @@ export default function EntriesClient({ companyId }: { companyId: string }) {
                       {en.journal_lines.map((jl, idx) => (
                         <tr key={idx}>
                           <td>
-                            {jl.accounts?.code} {jl.accounts?.name}
+                            {jl.accounts?.name}
+                            {jl.accounts && <span className="sc-code">{jl.accounts.code}</span>}
                             {jl.accounts && (
                               <span className="sc-effect">
                                 {effectOf(jl.accounts.nature, Number(jl.debit) > 0 ? "debit" : "credit")}

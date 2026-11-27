@@ -6,13 +6,13 @@ import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
 import { downloadXlsx, fileName, type Cell } from "@/lib/xlsx";
+import { useDateFilter, type DateFilterProps } from "@/components/date-filter";
 import {
   fillMonths,
   firstActiveMonth,
   monthLong,
   monthsBetween,
   openMonthOf,
-  periodRange,
   pl,
   productMargin,
   toClientRow,
@@ -20,7 +20,6 @@ import {
   toProductRow,
   type ClientRow,
   type MonthRow,
-  type PeriodKey,
   type ProductRow,
 } from "@/lib/rentabilidad";
 
@@ -44,9 +43,26 @@ const lastYear = (d: string) => {
   return `${y}-${md}`;
 };
 
-export function useProfitability(companyId: string, period: PeriodKey) {
+/** Filtro de fechas compartido por las tres pestañas (mes a mes, productos y clientes): lo elegido en una sigue en las otras. */
+export function useProfitFilter(companyId: string) {
   const today = todayBogota();
-  const { from, to } = periodRange(period, today);
+  const f = useDateFilter({ screen: "rentabilidad", companyId, today, defaultValue: { kind: "preset", key: "anio" }, capToday: true });
+  const range = { from: f.range.from ?? `${today.slice(0, 4)}-01-01`, to: f.range.to ?? today };
+  const filterProps: DateFilterProps = {
+    value: f.selection,
+    onChange: f.setSelection,
+    today,
+    range,
+    presets: ["mes", "ultimos-3-meses", "anio", "ultimos-12-meses"],
+    allowAll: false,
+    label: "Periodo de la rentabilidad",
+  };
+  return { range, filterProps };
+}
+
+export function useProfitability(companyId: string, range: { from: string; to: string }) {
+  const today = todayBogota();
+  const { from, to } = range;
   const key = `${from}|${to}`;
   const [state, setState] = useState<{ key: string; data: ProfitData | null; error: string | null } | null>(null);
 

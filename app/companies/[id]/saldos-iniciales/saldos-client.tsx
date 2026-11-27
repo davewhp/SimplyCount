@@ -181,7 +181,6 @@ export default function SaldosClient({ companyId }: { companyId: string }) {
         <table className="w-full text-sm">
           <thead>
             <tr>
-              <th className="text-left">Código</th>
               <th className="text-left">Cuenta</th>
               <th className="text-left">Naturaleza</th>
               <th className="text-right">Saldo (COP)</th>
@@ -195,8 +194,10 @@ export default function SaldosClient({ companyId }: { companyId: string }) {
               const needs = source.origin !== "" && NEEDS_SUPPORT.includes(source.origin as Origin);
               return (
                 <tr key={a.id}>
-                  <td>{a.code}</td>
-                  <td>{a.name}</td>
+                  <td>
+                    {a.name}
+                    <span className="sc-code">{a.code}</span>
+                  </td>
                   <td>{a.nature === "debit" ? "Débito" : "Crédito"}</td>
                   <td className="text-right">
                     <input

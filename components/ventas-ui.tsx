@@ -42,7 +42,6 @@ export function EntryTable({ rows, compact = false }: { rows: EntryRow[]; compac
         <thead>
           <tr>
             <th className="text-left">Cuenta</th>
-            {!compact && <th className="text-left">Detalle</th>}
             <th className="text-right">Débito</th>
             <th className="text-right">Crédito</th>
           </tr>
@@ -51,17 +50,15 @@ export function EntryTable({ rows, compact = false }: { rows: EntryRow[]; compac
           {rows.map((r, i) => (
             <tr key={`${r.code}-${i}`}>
               <td>
-                {r.code}
-                {compact && <span className="sc-cell-sub">{r.name}</span>}
+                {r.name}
+                <span className="sc-code">{r.code}</span>
               </td>
-              {!compact && <td>{r.name}</td>}
               <td className="text-right">{r.debit ? money(r.debit) : ""}</td>
               <td className="text-right">{r.credit ? money(r.credit) : ""}</td>
             </tr>
           ))}
           <tr className="is-total">
-            <td>{compact ? "Sumas" : ""}</td>
-            {!compact && <td>Sumas iguales</td>}
+            <td>{compact ? "Sumas" : "Sumas iguales"}</td>
             <td className="text-right">{money(debit)}</td>
             <td className="text-right">{money(credit)}</td>
           </tr>
@@ -93,14 +90,16 @@ export const METHOD_LABEL: Record<string, string> = {
   otro: "Otro",
 };
 
+// Nombre completo de cada tipo de documento: nunca la sigla sola
 export const DOC_LABEL: Record<string, string> = {
   NIT: "NIT",
-  CC: "CC",
-  CE: "CE",
+  CC: "Cédula de ciudadanía",
+  CE: "Cédula de extranjería",
   PA: "Pasaporte",
-  PPT: "PPT",
-  TI: "TI",
-  NIT_EXT: "NIT extranjero",
+  PPT: "Permiso por protección temporal",
+  PEP: "Permiso especial de permanencia",
+  TI: "Tarjeta de identidad",
+  NIT_EXT: "NIT de otro país",
 };
 
 export function docText(t: { doc_type: string; doc_number: string; check_digit: number | null }) {

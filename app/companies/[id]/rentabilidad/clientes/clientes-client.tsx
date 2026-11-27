@@ -5,25 +5,25 @@
 import { useState } from "react";
 import Link from "next/link";
 import { money } from "@/lib/format";
-import { shortDate } from "@/lib/ventas/calc";
-import { millions, pct, type ClientRow, type PeriodKey } from "@/lib/rentabilidad";
+import { millions, pct, type ClientRow } from "@/lib/rentabilidad";
 import { RankedBars } from "@/components/charts";
-import { DateChip, PanelHead, SummaryStrip } from "@/components/panel";
+import { PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
-import { MarginBar, PeriodPicker } from "@/components/rentabilidad-ui";
-import { exportRentabilidad, useProfitability, type ProfitData } from "../data";
+import { MarginBar } from "@/components/rentabilidad-ui";
+import DateFilter, { type DateFilterProps } from "@/components/date-filter";
+import { exportRentabilidad, useProfitFilter, useProfitability, type ProfitData } from "../data";
 
 const gp = (c: ClientRow) => c.sales - c.cost;
 const margin = (c: ClientRow) => (c.sales > 0 ? (gp(c) / c.sales) * 100 : null);
 
 export default function ClientesClient({ companyId }: { companyId: string }) {
-  const [period, setPeriod] = useState<PeriodKey>("anio");
-  const { data, error, loading } = useProfitability(companyId, period);
-  return <ClientesView companyId={companyId} data={data} error={error} loading={loading} period={period} onPeriod={setPeriod} />;
+  const { range, filterProps } = useProfitFilter(companyId);
+  const { data, error, loading } = useProfitability(companyId, range);
+  return <ClientesView companyId={companyId} data={data} error={error} loading={loading} filter={filterProps} />;
 }
 
-export function ClientesView({ companyId, data, error, loading, period, onPeriod }: { companyId: string; data: ProfitData | null; error: string | null; loading: boolean; period: PeriodKey; onPeriod: (k: PeriodKey) => void }) {
+export function ClientesView({ companyId, data, error, loading, filter }: { companyId: string; data: ProfitData | null; error: string | null; loading: boolean; filter: DateFilterProps }) {
   const [query, setQuery] = useState("");
   const base = `/companies/${companyId}`;
 
@@ -54,9 +54,6 @@ export function ClientesView({ companyId, data, error, loading, period, onPeriod
         subtitle="Qué clientes te dejan más utilidad y cuánto te deben."
         actions={
           <>
-            <DateChip>
-              {shortDate(data.from)} – {shortDate(data.to)}
-            </DateChip>
             <button type="button" className="sc-btn" onClick={() => exportRentabilidad(data)} disabled={loading || data.months.length === 0}>
               <Icon name="down" size={18} />
               Exportar a Excel
@@ -64,7 +61,7 @@ export function ClientesView({ companyId, data, error, loading, period, onPeriod
           </>
         }
       />
-      <PeriodPicker value={period} onChange={onPeriod} />
+      <DateFilter {...filter} summary={`${all.length.toLocaleString("es-CO")} ${all.length === 1 ? "cliente" : "clientes"}`} />
       {error && (
         <p className="sc-alert" data-tone="warn">
           {error}

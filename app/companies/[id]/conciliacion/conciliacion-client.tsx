@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import EmptyState from "@/components/empty-state";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
+import { shortDate } from "@/lib/ventas/calc";
 
 type Treasury = {
   id: string;
@@ -23,7 +25,10 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/
 export default function ConciliacionClient({ companyId }: { companyId: string }) {
   const [accounts, setAccounts] = useState<Treasury[]>([]);
   const [treasuryId, setTreasuryId] = useState("");
-  const [date, setDate] = useState(today);
+  // Fecha del extracto: casi siempre el último día del mes; también hoy u otra fecha
+  const todayIso = today();
+  const { selection, range, setSelection } = useDateFilter({ screen: "conciliacion", companyId, today: todayIso, mode: "corte", defaultValue: { kind: "preset", key: "fin-mes-anterior" } });
+  const date = range.to ?? todayIso;
   const [statementBalance, setStatementBalance] = useState("");
   const [bookBalance, setBookBalance] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -154,7 +159,7 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
       setError(rpcError.message);
       return;
     }
-    setStatus(`${data} movimiento(s) marcados como conciliados al ${date}.`);
+    setStatus(`${data} movimiento(s) marcados como conciliados al ${shortDate(date)}.`);
     await loadPending(selectedAccount.account_id, date);
   }
 
@@ -170,7 +175,16 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
       {accounts.length === 0 ? (
         <EmptyState title="Aún no hay cuentas para conciliar">Créalas en la configuración inicial o en Tesorería.</EmptyState>
       ) : (
-        <section className="sc-card grid gap-4 md:grid-cols-3">
+        <>
+        <DateFilter
+          value={selection}
+          onChange={setSelection}
+          today={todayIso}
+          mode="corte"
+          periodTypes={["mes", "trimestre", "semestre", "anio"]}
+          label="Fecha del extracto"
+        />
+        <section className="sc-card grid gap-4 md:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
             Cuenta
             <select value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)} className="sc-input">
@@ -184,11 +198,7 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            Fecha del extracto
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="sc-input" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Saldo según extracto (COP)
+            Saldo según el extracto al {shortDate(date)} (COP)
             <input
               type="number"
               step="0.01"
@@ -199,6 +209,7 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
             />
           </label>
         </section>
+        </>
       )}
 
       {error && <p className="text-red-700">{error}</p>}
@@ -208,7 +219,7 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
         <>
           <section className="grid gap-4 md:grid-cols-3">
             <div className="sc-card">
-              <p className="text-sm text-gray-600">Saldo en libros al {date}</p>
+              <p className="text-sm text-gray-600">Saldo en libros al {shortDate(date)}</p>
               <p className="text-xl font-semibold">{money.format(bookBalance)}</p>
             </div>
             <div className="sc-card">
@@ -245,11 +256,14 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
               <p className="text-gray-600">No hay movimientos pendientes hasta esa fecha.</p>
             ) : (
               <>
+                <div className="sc-card sc-table-box p-0">
                 <table className="w-full text-sm">
                   <thead>
                     <tr>
-                      <th className="text-left"></th>
-                      <th className="text-left">Fecha</th>
+                      <th className="text-center">
+                        <span className="sr-only">Marcar</span>
+                      </th>
+                      <th className="text-center">Fecha</th>
                       <th className="text-left">Descripción</th>
                       <th className="text-right">Entrada</th>
                       <th className="text-right">Salida</th>
@@ -258,10 +272,10 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
                   <tbody>
                     {pending.map((p) => (
                       <tr key={p.id}>
-                        <td>
-                          <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
+                        <td className="text-center">
+                          <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Marcar ${p.journal_entries?.description ?? "movimiento"} como conciliado`} />
                         </td>
-                        <td>{p.journal_entries?.entry_date}</td>
+                        <td className="text-center">{p.journal_entries?.entry_date ? shortDate(p.journal_entries.entry_date) : ""}</td>
                         <td>{p.journal_entries?.description}</td>
                         <td className="text-right">{Number(p.debit) > 0 ? money.format(Number(p.debit)) : ""}</td>
                         <td className="text-right">{Number(p.credit) > 0 ? money.format(Number(p.credit)) : ""}</td>
@@ -269,6 +283,7 @@ export default function ConciliacionClient({ companyId }: { companyId: string })
                     ))}
                   </tbody>
                 </table>
+                </div>
                 <p className="text-sm text-gray-600">
                   Pendientes sin marcar: {money.format(pendingNet)} (neto de entradas menos salidas)
                 </p>

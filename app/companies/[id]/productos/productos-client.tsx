@@ -211,7 +211,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
                   p.name
                 )}
                 <span className="sc-cell-sub">
-                  {p.code || "Sin código"}
+                  {p.code ? `Código ${p.code}` : "Sin código"}
                   {!p.is_active && " · inactivo"}
                 </span>
               </td>
@@ -227,7 +227,10 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
                   <span className="text-gray-600">—</span>
                 )}
               </td>
-              <td>{p.income_account}</td>
+              <td>
+                {INCOME_ACCOUNTS.find((a) => a.code === p.income_account)?.name ?? "Cuenta de ingreso"}
+                <span className="sc-code">{p.income_account}</span>
+              </td>
             </tr>
           ))}
           {visible.length === 0 && (
@@ -317,7 +320,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
           <select className="sc-input" value={form.income_account} onChange={(e) => set("income_account", e.target.value)}>
             {INCOME_ACCOUNTS.map((a) => (
               <option key={a.code} value={a.code}>
-                {a.code} · {a.name}
+                {a.name} · {a.code}
               </option>
             ))}
           </select>

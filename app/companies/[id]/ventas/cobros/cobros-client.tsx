@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { inRange } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { receiptLabel, shortDate } from "@/lib/ventas/calc";
 import EmptyState from "@/components/empty-state";
 import { METHOD_LABEL } from "@/components/ventas-ui";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 
 type Receipt = {
   id: string;
@@ -28,6 +30,8 @@ type Receipt = {
 };
 
 export default function CobrosClient({ companyId }: { companyId: string }) {
+  const today = todayBogota();
+  const { selection, range, setSelection } = useDateFilter({ screen: "ventas-cobros", companyId, today, defaultValue: { kind: "preset", key: "todo" } });
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [accounts, setAccounts] = useState<Record<string, string>>({});
@@ -90,7 +94,7 @@ export default function CobrosClient({ companyId }: { companyId: string }) {
     setError(null);
     setStatus(null);
     const supabase = createSupabaseBrowserClient();
-    const { error: e } = await supabase.rpc("void_receipt", { p_receipt_id: r.id, p_date: todayBogota() });
+    const { error: e } = await supabase.rpc("void_receipt", { p_receipt_id: r.id, p_date: today });
     setBusy(false);
     if (e) return setError(e.message);
     setStatus(`Cobro ${receiptLabel(r.number)} anulado con su asiento inverso.`);
@@ -98,6 +102,9 @@ export default function CobrosClient({ companyId }: { companyId: string }) {
   }
 
   const base = `/companies/${companyId}/ventas`;
+  const shown = receipts.filter((r) => inRange(r.receipt_date, range));
+  const live = shown.filter((r) => r.status === "posted");
+  const sum = (f: (r: Receipt) => number) => live.reduce((t, r) => t + f(r), 0);
   return (
     <main className="sc-page sc-page-wide">
       <header className="sc-head-row">
@@ -117,56 +124,87 @@ export default function CobrosClient({ companyId }: { companyId: string }) {
       {loaded && receipts.length === 0 ? (
         <EmptyState title="Aún no tienes cobros">Cuando un cliente te pague, regístralo aquí y su factura baja de la cartera.</EmptyState>
       ) : (
-        <div className="sc-card sc-table-box p-0">
-          <table className="w-full text-sm">
-            <thead>
-              <tr>
-                <th className="text-left">Cobro</th>
-                <th className="text-left">Fecha</th>
-                <th className="text-left">Cliente</th>
-                <th className="text-left">Entró a</th>
-                <th className="text-right">Recibido</th>
-                <th className="text-right">Retenciones</th>
-                <th className="text-right">Aplicado</th>
-                <th className="text-right">Saldo a favor</th>
-                <th className="text-left">Estado</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {receipts.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <strong>{receiptLabel(r.number)}</strong>
-                    <span className="sc-cell-sub">
-                      {METHOD_LABEL[r.method] ?? r.method}
-                      {r.reference ? ` · ${r.reference}` : ""}
-                    </span>
-                  </td>
-                  <td>{shortDate(r.receipt_date)}</td>
-                  <td>{names[r.tercero_id]}</td>
-                  <td>{r.treasury_account_id ? accounts[r.treasury_account_id] : r.advance_used ? "Saldo a favor" : "—"}</td>
-                  <td className="text-right">{money(r.amount)}</td>
-                  <td className="text-right">{money(r.ret_income + r.ret_vat + r.ret_ica)}</td>
-                  <td className="text-right">{money(r.applied)}</td>
-                  <td className="text-right">{r.advance_created ? money(r.advance_created) : r.advance_used ? `usó ${money(r.advance_used)}` : "—"}</td>
-                  <td>
-                    <span className="sc-tag" data-status={r.status === "voided" ? "reversed" : "posted"}>
-                      {r.status === "voided" ? "Anulado" : "Vigente"}
-                    </span>
-                  </td>
-                  <td className="text-right">
-                    {canWrite && r.status === "posted" && (
-                      <button type="button" className="sc-link-btn" disabled={busy} onClick={() => handleVoid(r)}>
-                        Anular
-                      </button>
-                    )}
-                  </td>
+        <>
+          <DateFilter
+            value={selection}
+            onChange={setSelection}
+            today={today}
+            presets={["todo", "mes", "mes-anterior", "anio"]}
+            summary={plural(shown.length, "cobro", "cobros")}
+            label="Fecha de los cobros"
+          />
+          <div className="sc-card sc-table-box p-0">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className="text-left">Cobro</th>
+                  <th className="text-center">Fecha</th>
+                  <th className="text-left">Cliente</th>
+                  <th className="text-right">Recibido</th>
+                  <th className="text-right">Retenciones</th>
+                  <th className="text-right">Aplicado a facturas</th>
+                  <th className="text-center">Estado</th>
+                  <th className="text-right">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <strong>{receiptLabel(r.number)}</strong>
+                      <span className="sc-cell-sub">
+                        {METHOD_LABEL[r.method] ?? r.method}
+                        {r.treasury_account_id ? ` · ${accounts[r.treasury_account_id] ?? ""}` : r.advance_used ? " · saldo a favor" : ""}
+                      </span>
+                      {r.reference && <span className="sc-cell-sub">{r.reference}</span>}
+                    </td>
+                    <td className="text-center">{shortDate(r.receipt_date)}</td>
+                    <td>{names[r.tercero_id]}</td>
+                    <td className="text-right">{money(r.amount)}</td>
+                    <td className="text-right">{money(r.ret_income + r.ret_vat + r.ret_ica)}</td>
+                    <td className="text-right">
+                      {money(r.applied)}
+                      {r.advance_created > 0 && <span className="sc-cell-sub">+ {money(r.advance_created)} a saldo a favor</span>}
+                      {r.advance_used > 0 && <span className="sc-cell-sub">usó {money(r.advance_used)} de saldo a favor</span>}
+                    </td>
+                    <td className="text-center">
+                      <span className="sc-tag" data-status={r.status === "voided" ? "reversed" : "posted"}>
+                        {r.status === "voided" ? "Anulado" : "Vigente"}
+                      </span>
+                    </td>
+                    <td className="text-right">
+                      {canWrite && r.status === "posted" && (
+                        <button type="button" className="sc-link-btn" disabled={busy} onClick={() => handleVoid(r)}>
+                          Anular
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {shown.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="text-gray-600">
+                      No hay cobros en estas fechas.
+                    </td>
+                  </tr>
+                ) : (
+                  <tr className="is-total">
+                    <td colSpan={3}>Total vigentes · {plural(live.length, "cobro", "cobros")}</td>
+                    <td className="text-right">{money(sum((r) => r.amount))}</td>
+                    <td className="text-right">{money(sum((r) => r.ret_income + r.ret_vat + r.ret_ica))}</td>
+                    <td className="text-right">
+                      {money(sum((r) => r.applied))}
+                      {sum((r) => r.advance_created) > 0 && <span className="sc-cell-sub">+ {money(sum((r) => r.advance_created))} a saldo a favor</span>}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </main>
   );

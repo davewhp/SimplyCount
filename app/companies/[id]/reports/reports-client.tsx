@@ -8,6 +8,8 @@ import { todayBogota } from "@/lib/payroll/dates";
 import { addDays, shortDate } from "@/lib/ventas/calc";
 import { closing, debitClass, LEVELS, missingNames, natural, opening, rollup, type Node, type TbRow } from "@/lib/reports";
 import { downloadXlsx, fileName } from "@/lib/xlsx";
+import { rangeLabel } from "@/lib/periodos";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { PanelHead } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
@@ -18,8 +20,9 @@ const LEVEL_PAD = [0, 14, 28, 42, 56];
 
 export default function ReportsClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
-  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`);
-  const [to, setTo] = useState(today);
+  const { selection, range, setSelection } = useDateFilter({ screen: "balance", companyId, today, defaultValue: { kind: "preset", key: "anio" }, capToday: true });
+  const from = range.from ?? "";
+  const to = range.to ?? today;
   const [level, setLevel] = useState(6);
   const [company, setCompany] = useState({ name: "", nit: "" });
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -91,7 +94,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
   }, [selected, ledger, from, to]);
 
   function exportar() {
-    const head = (title: string) => [[title], [`${company.name} · NIT ${company.nit}`], [`Del ${from || "inicio"} al ${to}`], []];
+    const head = (title: string) => [[title], [`${company.name} · NIT ${company.nit}`], [rangeLabel({ from: from || null, to })], []];
     const tb = [
       ...head("Balance de prueba"),
       ["Código", "Cuenta", "Nivel", "Saldo anterior", "Débitos", "Créditos", "Saldo final"],
@@ -101,7 +104,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
     const sheets = [{ name: "Balance de prueba", rows: tb, freeze: 5, boldRows: [0, 4, tb.length - 1, ...visible.map((n, i) => (n.level === 1 ? i + 5 : -1)).filter((i) => i > 0)] }];
     if (selected && book) {
       const lm = [
-        ...head(`Libro mayor ${selected.code} ${selected.name}`),
+        ...head(`Libro mayor · ${selected.name} (${selected.code})`),
         ["Fecha", "Descripción", "Débito", "Crédito", "Saldo"],
         ["", "Saldo anterior", "", "", book.start],
         ...book.rows.map((l) => [l.entry_date, l.description, l.debit || "", l.credit || "", l.balance]),
@@ -130,16 +133,16 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
         }
       />
 
-      <section className="sc-card sc-noprint flex flex-wrap items-end gap-3">
-        <label className="sc-form-field">
-          Desde
-          <input className="sc-input" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="sc-form-field">
-          Hasta
-          <input className="sc-input" type="date" value={to} onChange={(e) => setTo(e.target.value || today)} />
-        </label>
-        <label className="sc-form-field">
+      <DateFilter
+        value={selection}
+        onChange={setSelection}
+        today={today}
+        range={range}
+        presets={["todo", "mes", "mes-anterior", "anio"]}
+        label="Periodo del balance de prueba"
+      />
+      <section className="sc-toolbar sc-noprint">
+        <label className="sc-form-field sc-form-inline">
           Mostrar hasta el nivel
           <select className="sc-input" value={level} onChange={(e) => setLevel(Number(e.target.value))}>
             {LEVELS.map((l) => (
@@ -163,7 +166,6 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
           <table className="w-full text-sm">
             <thead>
               <tr>
-                <th className="text-left">Código</th>
                 <th className="text-left">Cuenta</th>
                 <th className="text-right">
                   Saldo anterior
@@ -180,7 +182,6 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
             <tbody>
               {visible.map((n) => (
                 <tr key={n.code} className={`${n.level === 1 ? "font-semibold" : n.level === 2 ? "font-medium" : ""} ${selected?.code === n.code ? "is-selected" : ""}`}>
-                  <td>{n.code}</td>
                   <td style={{ paddingLeft: LEVEL_PAD[LEVELS.findIndex((l) => l.len === n.level)] + 12 }}>
                     {n.accountId && n.d + n.c + n.prevD + n.prevC !== 0 ? (
                       <button type="button" className="sc-cell-link text-left" onClick={() => { setLedger([]); setSelected(n); }} title="Ver libro mayor">
@@ -189,6 +190,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
                     ) : (
                       n.name
                     )}
+                    <span className="sc-code">{n.code}</span>
                   </td>
                   <td className="text-right">{money(opening(n))}</td>
                   <td className="text-right">{n.d ? money(n.d) : ""}</td>
@@ -196,8 +198,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
                   <td className="text-right">{money(closing(n))}</td>
                 </tr>
               ))}
-              <tr className="font-semibold">
-                <td />
+              <tr className="is-total">
                 <td>Totales del periodo</td>
                 <td />
                 <td className="text-right">{money(totalD)}</td>
@@ -213,7 +214,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
         <section className="sc-card">
           <div className="sc-head-row">
             <h2 className="sc-h2">
-              Libro mayor · {selected.code} {selected.name}
+              Libro mayor · {selected.name} <span className="sc-code">{selected.code}</span>
             </h2>
             <button type="button" className="sc-link-btn sc-noprint" onClick={() => setSelected(null)}>
               Cerrar
@@ -223,7 +224,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
             <table className="w-full text-sm">
               <thead>
                 <tr>
-                  <th className="text-left">Fecha</th>
+                  <th className="text-center">Fecha</th>
                   <th className="text-left">Descripción</th>
                   <th className="text-right">Débito</th>
                   <th className="text-right">Crédito</th>
@@ -232,7 +233,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
               </thead>
               <tbody>
                 <tr className="text-gray-600">
-                  <td>{from ? shortDate(addDays(from, -1)) : ""}</td>
+                  <td className="text-center">{from ? shortDate(addDays(from, -1)) : ""}</td>
                   <td>Saldo anterior</td>
                   <td />
                   <td />
@@ -240,7 +241,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
                 </tr>
                 {book.rows.map((l, i) => (
                   <tr key={`${l.entry_id}-${i}`}>
-                    <td>{shortDate(l.entry_date)}</td>
+                    <td className="text-center">{shortDate(l.entry_date)}</td>
                     <td>{l.description}</td>
                     <td className="text-right">{l.debit ? money(l.debit) : ""}</td>
                     <td className="text-right">{l.credit ? money(l.credit) : ""}</td>
@@ -254,7 +255,7 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
                     </td>
                   </tr>
                 )}
-                <tr className="font-semibold">
+                <tr className="is-total">
                   <td />
                   <td>Totales y saldo final</td>
                   <td className="text-right">{money(book.d)}</td>

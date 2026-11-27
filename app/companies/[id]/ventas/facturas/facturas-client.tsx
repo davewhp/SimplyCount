@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { inRange } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { invoiceState, shortDate, type InvoiceState } from "@/lib/ventas/calc";
 import EmptyState from "@/components/empty-state";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { InvoiceTag } from "@/components/ventas-ui";
 import { INVOICE_COLUMNS, toInvoice, type InvoiceRow } from "../ventas-client";
 
@@ -29,6 +31,7 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("todas");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { selection, range, setSelection } = useDateFilter({ screen: "ventas-facturas", companyId, today, defaultValue: { kind: "preset", key: "todo" } });
 
   useEffect(() => {
     let active = true;
@@ -62,9 +65,9 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
       const s = invoiceState(i, today);
       const okFilter = filter === "todas" ? s !== "void" : filter === "abiertas" ? s === "open" || s === "partial" || s === "due" : s === filter;
       const okQuery = !q || i.number.toLowerCase().includes(q) || (names[i.tercero_id] ?? "").toLowerCase().includes(q);
-      return okFilter && okQuery;
+      return okFilter && okQuery && inRange(i.issue_date, range);
     });
-  }, [invoices, filter, query, names, today]);
+  }, [invoices, filter, query, names, today, range]);
 
   const totals = visible.reduce(
     (acc, i) => ({ total: acc.total + i.total, saldo: acc.saldo + (i.status === "posted" ? i.net_total - i.paid : 0) }),
@@ -91,8 +94,16 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
         <EmptyState title="Aún no tienes facturas">Cuando registres la primera, aparecerá aquí.</EmptyState>
       ) : (
         <>
+          <DateFilter
+            value={selection}
+            onChange={setSelection}
+            today={today}
+            presets={["todo", "mes", "mes-anterior", "anio"]}
+            summary={plural(visible.length, "factura", "facturas")}
+            label="Fecha de emisión de las facturas"
+          />
           <div className="sc-toolbar">
-            <div className="sc-seg sc-seg-wrap" role="group" aria-label="Filtrar facturas">
+            <div className="sc-seg sc-seg-wrap" role="group" aria-label="Filtrar facturas por estado">
               {FILTERS.map((f) => (
                 <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
                   {f.label}
@@ -112,11 +123,11 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
                 <tr>
                   <th className="text-left">Número</th>
                   <th className="text-left">Cliente</th>
-                  <th className="text-left">Fecha</th>
-                  <th className="text-left">Vence</th>
+                  <th className="text-center">Fecha</th>
+                  <th className="text-center">Vence</th>
                   <th className="text-right">Total</th>
                   <th className="text-right">Por cobrar</th>
-                  <th className="text-left">Estado</th>
+                  <th className="text-center">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -129,11 +140,11 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
                       {i.is_opening && <span className="sc-cell-sub">Saldo inicial</span>}
                     </td>
                     <td>{names[i.tercero_id]}</td>
-                    <td>{shortDate(i.issue_date)}</td>
-                    <td>{i.payment_form === "contado" ? "Contado" : shortDate(i.due_date)}</td>
+                    <td className="text-center">{shortDate(i.issue_date)}</td>
+                    <td className="text-center">{i.payment_form === "contado" ? "Contado" : shortDate(i.due_date)}</td>
                     <td className="text-right">{money(i.total)}</td>
                     <td className="text-right">{i.status === "posted" ? money(i.net_total - i.paid) : "—"}</td>
-                    <td>
+                    <td className="text-center">
                       <InvoiceTag state={invoiceState(i, today)} />
                     </td>
                   </tr>
@@ -141,12 +152,12 @@ export default function FacturasClient({ companyId }: { companyId: string }) {
                 {visible.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-gray-600">
-                      No hay facturas con ese filtro.
+                      No hay facturas con estas fechas y este filtro.
                     </td>
                   </tr>
                 ) : (
                   <tr className="is-total">
-                    <td colSpan={4}>{visible.length} factura(s)</td>
+                    <td colSpan={4}>Total · {plural(visible.length, "factura", "facturas")}</td>
                     <td className="text-right">{money(totals.total)}</td>
                     <td className="text-right">{money(totals.saldo)}</td>
                     <td />

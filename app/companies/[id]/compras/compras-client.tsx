@@ -6,7 +6,8 @@ import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
-import { AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
+import { AGING_BUCKETS, AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
+import { AGING_RAMP, RankedBars } from "@/components/charts";
 import { purchaseLabel, purchaseState } from "@/lib/compras/calc";
 import { downloadXlsx, fileName } from "@/lib/xlsx";
 import { DateChip, EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
@@ -177,54 +178,7 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
                 {suppliers.length === 0 ? (
                   <p className="text-sm text-gray-600">No le debes nada a tus proveedores.</p>
                 ) : (
-                  <div className="sc-table-box">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr>
-                          <th className="text-left">Proveedor</th>
-                          {AGING_SHORT.map((b) => (
-                            <th key={b} className="text-right">
-                              {b}
-                            </th>
-                          ))}
-                          <th className="text-right">Total</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {suppliers.map((s) => (
-                          <tr key={s.id}>
-                            <td>{names[s.id]}</td>
-                            {s.b.map((v, k) => (
-                              <td key={k} className={`text-right${v && k > 0 ? " is-warn" : ""}${v ? "" : " text-gray-600"}`}>
-                                {v ? money(v) : "—"}
-                              </td>
-                            ))}
-                            <td className="text-right">
-                              <strong>{money(s.total)}</strong>
-                            </td>
-                            <td className="text-right">
-                              {canWrite && (
-                                <Link href={`${base}/pagos/nuevo?proveedor=${s.id}`} className="sc-btn sc-btn-sm">
-                                  Pagar
-                                </Link>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                        <tr className="is-total">
-                          <td>Total</td>
-                          {buckets.map((v, k) => (
-                            <td key={k} className="text-right">
-                              {money(v)}
-                            </td>
-                          ))}
-                          <td className="text-right">{money(total)}</td>
-                          <td />
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+                  <RankedBars data={AGING_BUCKETS.map((label, k) => ({ label, value: buckets[k] }))} format={money} keepOrder colors={AGING_RAMP} />
                 )}
               </section>
             </div>
@@ -232,6 +186,62 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
               <EventsCard title="Para pagar primero" events={soon} empty="No tienes facturas de proveedor pendientes." />
             </div>
           </div>
+
+          {suppliers.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h2 className="sc-h2">Por proveedor</h2>
+              <div className="sc-card sc-table-box p-0">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className="text-left">Proveedor</th>
+                      {AGING_SHORT.map((b) => (
+                        <th key={b} className="text-right">
+                          {b}
+                        </th>
+                      ))}
+                      <th className="text-right">Total</th>
+                      <th className="text-right">
+                        <span className="sr-only">Pagar</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {suppliers.map((s) => (
+                      <tr key={s.id}>
+                        <td>{names[s.id]}</td>
+                        {s.b.map((v, k) => (
+                          <td key={k} className={`text-right${v && k > 0 ? " is-warn" : ""}${v ? "" : " text-gray-600"}`}>
+                            {v ? money(v) : "—"}
+                          </td>
+                        ))}
+                        <td className="text-right">
+                          <strong>{money(s.total)}</strong>
+                        </td>
+                        <td className="text-right">
+                          {canWrite && (
+                            <Link href={`${base}/pagos/nuevo?proveedor=${s.id}`} className="sc-btn sc-btn-sm">
+                              Pagar
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="is-total">
+                      <td>Total</td>
+                      {buckets.map((v, k) => (
+                        <td key={k} className="text-right">
+                          {money(v)}
+                        </td>
+                      ))}
+                      <td className="text-right">{money(total)}</td>
+                      <td />
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <section className="flex flex-col gap-3">
             <div className="sc-head-row">
@@ -246,11 +256,11 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
                   <tr>
                     <th className="text-left">Número</th>
                     <th className="text-left">Proveedor</th>
-                    <th className="text-left">Fecha</th>
-                    <th className="text-left">Vence</th>
+                    <th className="text-center">Fecha</th>
+                    <th className="text-center">Vence</th>
                     <th className="text-right">Total</th>
                     <th className="text-right">Por pagar</th>
-                    <th className="text-left">Estado</th>
+                    <th className="text-center">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -263,11 +273,11 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
                         <span className="sc-cell-sub">Fact. {r.supplier_number}</span>
                       </td>
                       <td>{names[r.tercero_id]}</td>
-                      <td>{shortDate(r.issue_date)}</td>
-                      <td>{r.payment_form === "contado" ? "Contado" : shortDate(r.due_date)}</td>
+                      <td className="text-center">{shortDate(r.issue_date)}</td>
+                      <td className="text-center">{r.payment_form === "contado" ? "Contado" : shortDate(r.due_date)}</td>
                       <td className="text-right">{money(r.total)}</td>
                       <td className="text-right">{r.status === "posted" ? money(r.net_total - r.paid) : "—"}</td>
-                      <td>
+                      <td className="text-center">
                         <PurchaseTag state={purchaseState(r, today)} />
                       </td>
                     </tr>

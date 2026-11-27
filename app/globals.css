@@ -44,6 +44,7 @@
   --sc-line: #e2ded2;
   --sc-line-2: #d6d2c4;
   --sc-row: #F3F0E7;
+  --sc-cell-line: #ece9df;
   --sc-r-sm: 8px;
   --sc-r: 10px;
   --sc-r-lg: 14px;
@@ -762,38 +763,41 @@ textarea.sc-input {
   color: #ffffff;
 }
 
-/* Tablas: sin bordes, encabezado suave, filas alternas y cifras alineadas */
+/* Tablas: líneas entre filas y columnas, encabezado crema (fijo al bajar en pantallas grandes),
+   cifras a la derecha sin partirse y los títulos alineados como sus valores */
 table {
   border-collapse: separate;
   border-spacing: 0;
 }
 th {
-  padding: 0.6rem 0.75rem;
-  background: #f3f5fb;
+  padding: 0.55rem 0.7rem;
+  background: var(--sc-row);
+  border-bottom: 1px solid var(--sc-line-2);
   color: var(--sc-ink-2);
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
   text-transform: uppercase;
-  white-space: nowrap;
+  text-wrap: balance;
+  vertical-align: bottom;
 }
-th:first-child {
-  border-radius: 10px 0 0 10px;
+thead th:first-child {
+  border-top-left-radius: var(--sc-r-sm);
 }
-th:last-child {
-  border-radius: 0 10px 10px 0;
-}
-th:only-child {
-  border-radius: 10px;
+thead th:last-child {
+  border-top-right-radius: var(--sc-r-sm);
 }
 td {
-  padding: 0.65rem 0.75rem;
+  padding: 0.6rem 0.7rem;
+  border-bottom: 1px solid var(--sc-cell-line);
+}
+th + th,
+td + td {
+  border-left: 1px solid var(--sc-cell-line);
 }
 tbody tr > td {
   transition: background-color 0.15s ease;
-}
-tbody tr:nth-child(even) > td {
-  background: var(--sc-row);
 }
 tbody tr:hover > td {
   background: #f7f5ef;
@@ -802,15 +806,82 @@ td.text-right,
 .sc-balance-figures strong {
   font-variant-numeric: tabular-nums;
 }
+td.text-right {
+  white-space: nowrap;
+}
+th.text-center,
+td.text-center {
+  text-align: center;
+}
+/* Un título sin alineación va a la izquierda, como el texto que encabeza */
+th:not(.text-right):not(.text-center):not(.text-left) {
+  text-align: left;
+}
+td.text-center {
+  white-space: nowrap;
+}
+/* Cifras, fechas y estados ocupan solo lo que miden; el espacio que sobra es para los textos */
+th.text-right,
+th.text-center {
+  width: 1%;
+}
+td.text-right .sc-cell-sub,
+td.text-center .sc-cell-sub {
+  white-space: normal;
+  min-width: 7.5rem;
+}
+/* Columnas de texto que no deben quedar angostas: documento con su detalle y nombres */
+.sc-col-doc {
+  min-width: 11rem;
+}
+.sc-col-name {
+  min-width: 9rem;
+}
+/* Las tarjetas de tabla van sin relleno: la tabla llega al borde y la tarjeta recorta las esquinas */
+.sc-card.p-0 {
+  padding: 0;
+}
 tbody tr.sc-total-row > td,
 tr.is-total > td {
-  border-top: 1px solid var(--sc-line-2);
-  background: #ffffff;
+  border-top: 2px solid var(--sc-ink);
+  border-bottom: 0;
+  background: #fcfbf8;
   font-weight: 700;
 }
 tbody tr.sc-total-row:hover > td,
 tr.is-total:hover > td {
-  background: #ffffff;
+  background: #fcfbf8;
+}
+tbody tr:last-child > td {
+  border-bottom: 0;
+}
+/* Caja de tabla: si la tabla cabe (lo mide TableFit), el encabezado queda fijo al bajar la página; si no
+   cabe, la tabla se corre de lado dentro de su caja y nunca se recorta información */
+.sc-table-box {
+  position: relative;
+  overflow-x: auto;
+}
+@media (min-width: 900px) {
+  .sc-table-box[data-fits] {
+    overflow: visible;
+  }
+  .sc-table-box[data-fits] > table > thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+}
+.sc-card.sc-table-box > table > thead th:first-child {
+  border-top-left-radius: calc(var(--sc-r-lg) - 1px);
+}
+.sc-card.sc-table-box > table > thead th:last-child {
+  border-top-right-radius: calc(var(--sc-r-lg) - 1px);
+}
+.sc-card.sc-table-box > table > tbody > tr:last-child > td:first-child {
+  border-bottom-left-radius: calc(var(--sc-r-lg) - 1px);
+}
+.sc-card.sc-table-box > table > tbody > tr:last-child > td:last-child {
+  border-bottom-right-radius: calc(var(--sc-r-lg) - 1px);
 }
 tr.is-selected > td {
   background: var(--sc-indigo-50);
@@ -1423,6 +1494,9 @@ a.sc-login-cta {
 .sc-entry-table th:first-child {
   width: 56%;
 }
+.sc-entry-table th.text-right {
+  width: auto;
+}
 
 /* ===== Paneles de inicio (empresa, ventas, cartera y nómina) ===== */
 .sc-panel-header h1 {
@@ -1476,10 +1550,15 @@ header.sc-head-row > :first-child,
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* Indicador: ícono y nombre arriba; la cifra completa abajo, en una sola línea y del tamaño que quepa */
 .sc-stat {
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  column-gap: 0.85rem;
+  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-areas: "icon label" "value value" "hint hint";
+  align-items: center;
+  column-gap: 0.7rem;
+  row-gap: 0.3rem;
   align-content: start;
   min-width: 0;
   padding: 1.05rem 1.1rem;
@@ -1488,15 +1567,12 @@ header.sc-head-row > :first-child,
   background: #ffffff;
   box-shadow: var(--sc-shadow);
 }
-.sc-stat > :not(.sc-stat-icon) {
-  grid-column: 2;
-}
 .sc-stat-icon {
-  grid-row: 1 / span 3;
+  grid-area: icon;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: var(--sc-indigo-50);
   color: var(--sc-indigo);
@@ -1514,21 +1590,24 @@ header.sc-head-row > :first-child,
   color: var(--sc-lav-text);
 }
 .sc-stat-label {
+  grid-area: label;
   font-size: 0.84rem;
   font-weight: 500;
   color: var(--sc-ink-2);
 }
 .sc-stat-value {
-  margin-top: 0.1rem;
-  font-size: 1.4rem;
+  grid-area: value;
+  margin-top: 0.15rem;
+  font-size: min(1.45rem, 11cqi);
+  white-space: nowrap;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--sc-ink);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 .sc-stat-hint {
+  grid-area: hint;
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -2101,6 +2180,23 @@ tbody tr.sc-detail-row:hover > td {
   font-weight: 600;
   color: var(--sc-ink-2);
 }
+.sc-form-field.sc-form-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+}
+.sc-form-inline .sc-input {
+  width: auto;
+}
+/* Código al lado del nombre: pequeño y en gris, para quien lo necesite (nunca solo) */
+.sc-code {
+  margin-left: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--sc-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .sc-form-field .sc-input {
   width: 100%;
   font-weight: 500;
@@ -2468,9 +2564,6 @@ a.sc-item-card {
 a.sc-item-card:hover {
   border-color: var(--sc-indigo-200);
 }
-.sc-table-box {
-  overflow-x: auto;
-}
 .sc-cell-sub {
   display: block;
   font-size: 0.75rem;
@@ -2492,9 +2585,18 @@ a.sc-item-card:hover {
   top: 1.25rem;
 }
 
-/* Vista de un asiento (facturas y cobros): la cuenta angosta y el detalle amplio */
-.sc-entry-view.is-wide th:first-child {
-  width: 6.5rem;
+/* Vista de un asiento (facturas y cobros): la cuenta con su nombre y código, cifras sin partirse.
+   En la columna angosta de una factura, el código va debajo del nombre y las celdas se aprietan un poco */
+.sc-entry-view:not(.is-wide) {
+  font-size: 0.8rem;
+}
+.sc-entry-view:not(.is-wide) th,
+.sc-entry-view:not(.is-wide) td {
+  padding-inline: 0.45rem;
+}
+.sc-entry-view:not(.is-wide) .sc-code {
+  display: block;
+  margin-left: 0;
 }
 .sc-entry-view td {
   vertical-align: top;
@@ -2716,8 +2818,17 @@ a.sc-item-card:hover {
   .sc-side,
   .sc-topbar,
   .sc-noprint,
-  .sc-subnav {
+  .sc-subnav,
+  .sc-navtip,
+  .sc-datebar {
     display: none !important;
+  }
+  /* Al imprimir, las tablas salen completas: sin caja que corra de lado ni encabezado fijo */
+  .sc-table-box {
+    overflow: visible !important;
+  }
+  .sc-table-box > table > thead th {
+    position: static !important;
   }
   .sc-page {
     max-width: none;
@@ -2962,7 +3073,7 @@ a.sc-item-card:hover {
 
 /* ---------------------------------------------------------------- Asistente por pasos (facturación electrónica) */
 .sc-wizard { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
-.sc-col { display: grid; gap: 18px; min-width: 0; align-content: start; }
+.sc-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; align-content: start; }
 .sc-progress { height: 8px; border-radius: 99px; background: #F3F0E7; overflow: hidden; margin: 8px 0 14px; }
 .sc-progress > i { display: block; height: 100%; background: #0fa383; border-radius: 99px; transition: width 0.3s; }
 .sc-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -3723,5 +3834,281 @@ td.sc-neg strong {
   .sc-ptable th,
   .sc-ptable td {
     padding: 0.6rem 0.5rem;
+  }
+}
+
+/* ===== Filtro de fechas: atajos, periodo con flechas, rango escrito a la derecha y cuadro de fechas ===== */
+.sc-datebar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-r-lg);
+  background: #ffffff;
+  box-shadow: var(--sc-shadow);
+}
+.sc-period-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.sc-period-nav select.sc-input {
+  width: auto;
+  min-height: 36px;
+  padding-block: 0.3rem;
+}
+.sc-period-nav strong {
+  min-width: 12rem;
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+.sc-period-nav .sc-icon-btn:hover:not(:disabled) {
+  border-color: var(--sc-line-2);
+  background: var(--sc-row);
+  color: var(--sc-ink);
+}
+.sc-range-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: var(--sc-row);
+  color: var(--sc-ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.sc-range-sum {
+  font-weight: 500;
+  color: var(--sc-ink-2);
+}
+.sc-date-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: min(380px, calc(100vw - 2rem));
+  padding: 0.95rem 1rem 1rem;
+  border: 1px solid var(--sc-line-2);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: var(--sc-shadow-lg);
+}
+.sc-date-pop-title {
+  margin: 0.75rem 0 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--sc-ink-3);
+}
+.sc-date-pop form > .sc-date-pop-title:first-child {
+  margin-top: 0;
+}
+.sc-date-pop-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.6rem;
+}
+.sc-date-pop-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--sc-ink-2);
+}
+.sc-date-pop-err {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--sc-coral-text);
+}
+.sc-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sc-chip-btn {
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--sc-line-2);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--sc-ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sc-chip-btn:hover {
+  background: var(--sc-row);
+}
+.sc-date-pop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.95rem;
+}
+@media (max-width: 899px) {
+  .sc-range-pill {
+    margin-left: 0;
+    white-space: normal;
+  }
+  .sc-period-nav {
+    width: 100%;
+  }
+  .sc-period-nav strong {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* ===== Menú que se recoge a solo íconos (pantallas grandes); el nombre aparece al pasar el mouse ===== */
+.sc-side-collapse {
+  display: none;
+}
+@media (min-width: 900px) {
+  .sc-side {
+    transition: width 0.18s ease;
+  }
+  .sc-side-collapse {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 40px;
+    padding: 0.45rem 0.75rem;
+    border: 0;
+    border-radius: var(--sc-r);
+    background: transparent;
+    color: #8e9ab8;
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sc-side-collapse:hover {
+    background: var(--sc-navy-2);
+    color: #ffffff;
+  }
+  .sc-shell[data-menu="recogido"] .sc-side {
+    width: 76px;
+  }
+  .sc-shell[data-menu="recogido"] .sc-side-inner {
+    padding-inline: 0.6rem;
+  }
+  .sc-shell[data-menu="recogido"] .sc-nav-label,
+  .sc-shell[data-menu="recogido"] .sc-side-brand > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sc-shell[data-menu="recogido"] .sc-nav a,
+  .sc-shell[data-menu="recogido"] .sc-side-collapse {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .sc-shell[data-menu="recogido"] .sc-nav-group {
+    height: 1px;
+    margin: 0.65rem 0.4rem;
+    background: var(--sc-navy-3);
+  }
+  .sc-shell[data-menu="recogido"] .sc-side-brand {
+    justify-content: center;
+    padding: 0;
+  }
+  .sc-shell[data-menu="recogido"] .sc-user-btn {
+    justify-content: center;
+    padding-inline: 0;
+    background: transparent;
+  }
+  .sc-shell[data-menu="recogido"] .sc-user-btn > span:nth-child(2),
+  .sc-shell[data-menu="recogido"] .sc-user-btn > svg {
+    display: none;
+  }
+  .sc-shell[data-menu="recogido"] .sc-pop-up {
+    position: fixed;
+    left: 84px;
+    bottom: 1rem;
+    width: 15rem;
+  }
+  .sc-navtip {
+    position: fixed;
+    left: 86px;
+    z-index: 80;
+    transform: translateY(-50%);
+    padding: 0.35rem 0.7rem;
+    border-radius: 8px;
+    background: var(--sc-ink);
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: var(--sc-shadow-lg);
+  }
+  .sc-navtip::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    background: inherit;
+    transform: translateY(-50%) rotate(45deg);
+  }
+}
+@media (max-width: 899px) {
+  .sc-navtip {
+    display: none;
+  }
+}
+/* ===== Tableros en cuadrícula de 12 columnas: filas parejas, cada tablero llega al mismo borde ===== */
+.sc-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+.sc-dash-grid > * {
+  grid-column: span 12;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sc-dash-grid > * > * {
+  flex: 1 1 auto;
+}
+@media (min-width: 760px) {
+  .sc-dash-grid > .sc-span-4,
+  .sc-dash-grid > .sc-span-6 {
+    grid-column: span 6;
+  }
+}
+@media (min-width: 1100px) {
+  .sc-dash-grid > .sc-span-4 {
+    grid-column: span 4;
+  }
+  .sc-dash-grid > .sc-span-8 {
+    grid-column: span 8;
+  }
+}
+/* Tableros en dos columnas: el último de cada columna se estira para que ambas terminen al mismo borde */
+@media (min-width: 1100px) {
+  .sc-panel-col > :last-child {
+    flex: 1 1 auto;
+  }
+}
+/* Pantallas medianas (portátiles pequeños): celdas un poco más angostas para que quepan las tablas anchas */
+@media (min-width: 900px) and (max-width: 1279px) {
+  th,
+  td {
+    padding-inline: 0.5rem;
   }
 }

@@ -217,7 +217,7 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
                             {i.name}
                           </Link>
                           <span className="sc-cell-sub">
-                            {i.code ? `${i.code} · ` : ""}
+                            {i.code ? `Código ${i.code} · ` : ""}
                             {i.unit}
                           </span>
                         </td>

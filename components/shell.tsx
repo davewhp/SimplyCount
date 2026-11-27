@@ -5,8 +5,9 @@
 // secciones de esa empresa.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import LogoMark from "@/components/logo";
+import TableFit from "@/components/table-fit";
 import { Icon, iconMask, type IconName } from "@/components/icons";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
@@ -377,6 +378,25 @@ function UserMenu({ email, role }: { email: string | null; role: string | null }
   );
 }
 
+// Menú recogido a solo íconos (en pantallas grandes); se recuerda en este navegador
+const MENU_KEY = "sc-menu";
+const MENU_EVENT = "sc-menu";
+function subscribeMenu(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(MENU_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(MENU_EVENT, cb);
+  };
+}
+function readMenu() {
+  try {
+    return window.localStorage.getItem(MENU_KEY) === "recogido";
+  } catch {
+    return false;
+  }
+}
+
 export default function Shell({
   companyId,
   children,
@@ -386,6 +406,24 @@ export default function Shell({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeMenu, readMenu, () => false);
+  // Con el menú recogido, el nombre de cada opción aparece al pasar el mouse (o al llegar con el teclado)
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  function toggleMenu() {
+    try {
+      window.localStorage.setItem(MENU_KEY, collapsed ? "abierto" : "recogido");
+    } catch {
+      // Sin almacenamiento: no se puede recordar
+    }
+    setTip(null);
+    window.dispatchEvent(new Event(MENU_EVENT));
+  }
+  const showTip = (e: React.SyntheticEvent<HTMLElement>, label: string) => {
+    if (!collapsed) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2 });
+  };
+  const hideTip = () => setTip(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [email, setEmail] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -581,7 +619,8 @@ export default function Shell({
   const icon = sectionIcon(companyId, pathname);
 
   return (
-    <div className="sc-shell">
+    <div className="sc-shell" data-menu={collapsed ? "recogido" : undefined}>
+      <TableFit />
       <aside className="sc-side" data-open={menuOpen ? "" : undefined}>
         <div className="sc-side-inner">
           <div className="sc-side-top">
@@ -614,7 +653,7 @@ export default function Shell({
                 if ("group" in item) {
                   return (
                     <span key={`g-${item.group}`} className="sc-nav-group">
-                      {item.group}
+                      <span className="sc-nav-label">{item.group}</span>
                     </span>
                   );
                 }
@@ -622,16 +661,40 @@ export default function Shell({
                 const isHome = companyId && item.path === `/companies/${companyId}`;
                 const active = pathname === item.path || (!isHome && pathname.startsWith(item.path + "/"));
                 return (
-                  <Link key={item.path} href={item.path} aria-current={active ? "page" : undefined}>
+                  <Link
+                    key={item.path}
+                    href={item.path}
+                    aria-current={active ? "page" : undefined}
+                    onMouseEnter={(e) => showTip(e, item.label)}
+                    onMouseLeave={hideTip}
+                    onFocus={(e) => showTip(e, item.label)}
+                    onBlur={hideTip}
+                  >
                     <Icon name={item.icon} size={19} />
-                    {item.label}
+                    <span className="sc-nav-label">{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
+            <button
+              type="button"
+              className="sc-side-collapse"
+              aria-pressed={collapsed}
+              onClick={toggleMenu}
+              onMouseEnter={(e) => showTip(e, "Abrir el menú")}
+              onMouseLeave={hideTip}
+            >
+              <Icon name={collapsed ? "chev-right" : "chev-left"} size={18} />
+              <span className="sc-nav-label">{collapsed ? "Abrir el menú" : "Recoger el menú"}</span>
+            </button>
             <UserMenu email={email} role={role} />
           </div>
         </div>
+        {collapsed && tip && (
+          <span className="sc-navtip" role="tooltip" style={{ top: tip.top }}>
+            {tip.label}
+          </span>
+        )}
       </aside>
       <div
         className="sc-main"

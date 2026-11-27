@@ -257,6 +257,7 @@ export default function InicioClient({ companyId }: { companyId: string }) {
   });
 
   if (personalName !== null) return <PersonalHome companyId={companyId} name={personalName} />;
+  const showDues = !mods || mods.has("impuestos") || dues.some((d) => d.key === "perfil");
 
   return (
     <main className="sc-page sc-page-wide gap-6">
@@ -293,8 +294,9 @@ export default function InicioClient({ companyId }: { companyId: string }) {
             ]}
           />
 
-          <div className="sc-panel-grid">
-            <div className="sc-panel-col">
+          {/* Tableros en filas parejas: cada fila toma la altura del más alto y todos llegan al mismo borde */}
+          <div className="sc-dash-grid">
+            <div className="sc-span-8">
               <ChartCard
                 title="Ingresos y gastos"
                 subtitle="Por mes, últimos 6 meses. Solo asientos contabilizados."
@@ -309,6 +311,13 @@ export default function InicioClient({ companyId }: { companyId: string }) {
                   <GroupedColumns data={chart} series={["Ingresos", "Gastos y costos"]} colors={INCOME_EXPENSE} format={money} axisFormat={compactMoney} />
                 )}
               </ChartCard>
+            </div>
+            {showDues && (
+              <div className="sc-span-4">
+                <EventsCard title="Tus próximos vencimientos" events={dues} empty="No tienes vencimientos próximos." />
+              </div>
+            )}
+            <div className="sc-span-4">
               <section className="sc-panel-card">
                 <header className="sc-panel-card-head">
                   <div>
@@ -339,7 +348,10 @@ export default function InicioClient({ companyId }: { companyId: string }) {
                 )}
               </section>
             </div>
-            <div className="sc-panel-col">
+            <div className={showDues ? "sc-span-4" : "sc-span-6"}>
+              <EventsCard title="Pendientes y eventos" events={events} empty="Todo al día." />
+            </div>
+            <div className={showDues ? "sc-span-4" : "sc-span-6"}>
               <IndicatorsCard
                 items={[
                   { label: "Salario mínimo", sub: year, value: yearValue("smmlv", p?.smmlv ?? 0) },
@@ -347,10 +359,6 @@ export default function InicioClient({ companyId }: { companyId: string }) {
                   { label: "UVT", sub: `Unidad de valor tributario · ${year}`, value: yearValue("uvt", p?.uvt ?? 0) },
                 ]}
               />
-              {(!mods || mods.has("impuestos") || dues.some((d) => d.key === "perfil")) && (
-                <EventsCard title="Tus próximos vencimientos" events={dues} empty="No tienes vencimientos próximos." />
-              )}
-              <EventsCard title="Pendientes y eventos" events={events} empty="Todo al día." />
             </div>
           </div>
         </>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { compactMoney, money } from "@/lib/format";
+import { compactMoney, money, plural } from "@/lib/format";
 import { paramsFor } from "@/lib/payroll/params";
 import { useTaxTable } from "@/lib/tax/use-tax-table";
 import {
@@ -21,6 +21,7 @@ import { ChartCard, LineAreaChart, RankedBars } from "@/components/charts";
 import { EventsCard, IndicatorsCard, PanelHeader, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import { RUN_STATUS } from "@/components/payroll-ui";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 
 type Run = {
   id: string;
@@ -48,6 +49,10 @@ export default function NominaClient({ companyId }: { companyId: string }) {
   const p = taxTable ? paramsFor(today, taxTable) : null;
   const yearValue = (key: "smmlv" | "aux_transporte" | "uvt", v: number) => (!p ? "…" : p.missing.includes(key) ? "Por confirmar" : money(v));
   const year = today.slice(0, 4);
+  const { selection, range, setSelection } = useDateFilter({ screen: "nomina", companyId, today, defaultValue: { kind: "preset", key: "todo" } });
+  // Una liquidación entra si su periodo toca las fechas elegidas
+  const shownRuns = runs.filter((r) => (!range.to || r.period_start <= range.to) && (!range.from || r.period_end >= range.from));
+  const liveRuns = shownRuns.filter((r) => r.status !== "voided" && r.status !== "draft");
 
   useEffect(() => {
     let active = true;
@@ -227,6 +232,16 @@ export default function NominaClient({ companyId }: { companyId: string }) {
 
           <section className="flex flex-col gap-3">
             <h2 className="text-xl">Liquidaciones</h2>
+            {runs.length > 0 && (
+              <DateFilter
+                value={selection}
+                onChange={setSelection}
+                today={today}
+                presets={["todo", "mes", "mes-anterior", "anio"]}
+                summary={plural(shownRuns.length, "liquidación", "liquidaciones")}
+                label="Periodo de las liquidaciones"
+              />
+            )}
             {runs.length === 0 ? (
               <p className="text-sm text-gray-600">
                 Aún no hay liquidaciones.{" "}
@@ -237,20 +252,22 @@ export default function NominaClient({ companyId }: { companyId: string }) {
                 )}
               </p>
             ) : (
-              <div className="sc-card overflow-x-auto p-0">
+              <div className="sc-card sc-table-box p-0">
                 <table className="w-full text-sm">
                   <thead>
                     <tr>
                       <th className="text-left">Periodo</th>
                       <th className="text-right">Empleados</th>
                       <th className="text-right">Neto pagado</th>
-                      <th className="text-right">Costo</th>
-                      <th className="text-left">Estado</th>
-                      <th />
+                      <th className="text-right">Costo total</th>
+                      <th className="text-center">Estado</th>
+                      <th className="text-right">
+                        <span className="sr-only">Ver</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {runs.map((r) => (
+                    {shownRuns.map((r) => (
                       <tr key={r.id}>
                         <td>
                           <Link href={`/companies/${companyId}/nomina/${r.id}`} className="sc-cell-link">
@@ -260,7 +277,7 @@ export default function NominaClient({ companyId }: { companyId: string }) {
                         <td className="text-right">{r.employees_count}</td>
                         <td className="text-right">{money(r.total_net)}</td>
                         <td className="text-right">{money(r.total_cost)}</td>
-                        <td>
+                        <td className="text-center">
                           <span className="sc-tag" data-status={RUN_STATUS[r.status].key}>
                             {RUN_STATUS[r.status].label}
                           </span>
@@ -272,6 +289,20 @@ export default function NominaClient({ companyId }: { companyId: string }) {
                         </td>
                       </tr>
                     ))}
+                    {shownRuns.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-gray-600">
+                          No hay liquidaciones en estas fechas.
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr className="is-total">
+                        <td colSpan={2}>Total contabilizado · {plural(liveRuns.length, "liquidación", "liquidaciones")}</td>
+                        <td className="text-right">{money(liveRuns.reduce((t, r) => t + r.total_net, 0))}</td>
+                        <td className="text-right">{money(liveRuns.reduce((t, r) => t + r.total_cost, 0))}</td>
+                        <td colSpan={2} />
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>

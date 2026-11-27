@@ -2,27 +2,27 @@
 
 // Rentabilidad · Resumen: ventas y utilidades con sus márgenes, utilidad neta por mes, «de cada $ 100 que
 // vendes», lo que vemos (avisos con reglas fijas), punto de equilibrio, indicadores y el mes a mes.
-import { useState } from "react";
 import Link from "next/link";
 import { money } from "@/lib/format";
 import { shortDate } from "@/lib/ventas/calc";
-import { breakEven, hundred, insights, millions, monthLong, pct, per100, pl, type PeriodKey } from "@/lib/rentabilidad";
+import { breakEven, hundred, insights, millions, monthLong, pct, per100, pl } from "@/lib/rentabilidad";
 import { ChartCard } from "@/components/charts";
-import { DateChip, PanelHead, SummaryStrip } from "@/components/panel";
+import { PanelHead, SummaryStrip } from "@/components/panel";
+import DateFilter, { type DateFilterProps } from "@/components/date-filter";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
 import { StatusTag } from "@/components/ventas-ui";
-import { BreakEvenMeter, HundredBars, InsightList, PeriodPicker, ProfitColumns } from "@/components/rentabilidad-ui";
-import { exportRentabilidad, useProfitability, type ProfitData } from "./data";
+import { BreakEvenMeter, HundredBars, InsightList, ProfitColumns } from "@/components/rentabilidad-ui";
+import { exportRentabilidad, useProfitFilter, useProfitability, type ProfitData } from "./data";
 
 export default function RentabilidadClient({ companyId }: { companyId: string }) {
-  const [period, setPeriod] = useState<PeriodKey>("anio");
-  const { data, error, loading } = useProfitability(companyId, period);
-  return <RentabilidadView companyId={companyId} data={data} error={error} loading={loading} period={period} onPeriod={setPeriod} />;
+  const { range, filterProps } = useProfitFilter(companyId);
+  const { data, error, loading } = useProfitability(companyId, range);
+  return <RentabilidadView companyId={companyId} data={data} error={error} loading={loading} filter={filterProps} />;
 }
 
-export function RentabilidadView({ companyId, data, error, loading, period, onPeriod }: { companyId: string; data: ProfitData | null; error: string | null; loading: boolean; period: PeriodKey; onPeriod: (k: PeriodKey) => void }) {
+export function RentabilidadView({ companyId, data, error, loading, filter }: { companyId: string; data: ProfitData | null; error: string | null; loading: boolean; filter: DateFilterProps }) {
   const base = `/companies/${companyId}`;
 
   if (!data) {
@@ -60,9 +60,6 @@ export function RentabilidadView({ companyId, data, error, loading, period, onPe
         subtitle="Cuánto te queda de lo que vendes y de dónde sale la utilidad."
         actions={
           <>
-            <DateChip>
-              {shortDate(data.from)} – {shortDate(data.to)}
-            </DateChip>
             <button type="button" className="sc-btn" onClick={() => exportRentabilidad(data)} disabled={empty || loading}>
               <Icon name="down" size={18} />
               Exportar a Excel
@@ -70,10 +67,7 @@ export function RentabilidadView({ companyId, data, error, loading, period, onPe
           </>
         }
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <PeriodPicker value={period} onChange={onPeriod} />
-        {note && <span className="text-sm text-gray-600">{note}</span>}
-      </div>
+      <DateFilter {...filter} summary={note || undefined} />
       {error && (
         <p className="sc-alert" data-tone="warn">
           {error}

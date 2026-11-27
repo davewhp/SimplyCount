@@ -3,18 +3,20 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
 import { AGING_RAMP, RankedBars } from "@/components/charts";
 import { downloadXlsx, fileName } from "@/lib/xlsx";
-import { DateChip, EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
+import { EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import { docText } from "@/components/ventas-ui";
 import type { Tercero } from "../../terceros/terceros-client";
 
 type Open = { id: string; number: string; tercero_id: string; issue_date: string; due_date: string; balance: number; impairment: number };
+type Inv = Open & { status: string; paid: number; net_total: number };
 type Castigada = {
   id: string;
   invoice_id: string;
@@ -29,7 +31,14 @@ type Castigada = {
 export default function CarteraClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
   const year = today.slice(0, 4);
-  const [open, setOpen] = useState<Open[]>([]);
+  // Fecha de corte: hoy, o cómo estaba la cartera un día anterior (fin de mes, fin de año…)
+  const { selection, range, setSelection } = useDateFilter({ screen: "cartera", companyId, today, mode: "corte", defaultValue: { kind: "preset", key: "hoy" } });
+  const cutoff = range.to && range.to < today ? range.to : today;
+  const historic = cutoff < today;
+  const [invoices, setInvoices] = useState<Inv[]>([]);
+  // Abonos aplicados a cada factura con la fecha del cobro, y fecha de castigo de cada factura castigada
+  const [applied, setApplied] = useState<{ invoice_id: string; amount: number; date: string }[]>([]);
+  const [writeoffDate, setWriteoffDate] = useState<Record<string, string>>({});
   const [impairmentTotal, setImpairmentTotal] = useState(0);
   const [impairmentByClient, setImpairmentByClient] = useState<Record<string, number>>({});
   const [lastRun, setLastRun] = useState<string | null>(null);
@@ -46,7 +55,7 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [inv, ter, mem, wo, run] = await Promise.all([
+      const [inv, ter, mem, wo, run, apps] = await Promise.all([
         supabase
           .from("sales_invoices")
           .select("id, number, tercero_id, issue_date, due_date, net_total, paid, impairment, status")
@@ -61,6 +70,7 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
           .eq("status", "posted")
           .order("writeoff_date", { ascending: false }),
         supabase.from("impairment_runs").select("run_date").eq("company_id", companyId).order("run_date", { ascending: false }).limit(1),
+        supabase.from("receipt_applications").select("invoice_id, amount, receipts!inner(receipt_date, status)").eq("company_id", companyId).eq("receipts.status", "posted"),
       ]);
       if (!active) return;
       if (inv.error) {
@@ -75,11 +85,20 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
         due_date: String(i.due_date),
         status: String(i.status),
         paid: Number(i.paid),
+        net_total: Number(i.net_total),
         balance: Number(i.net_total) - Number(i.paid),
         impairment: Number(i.impairment ?? 0),
       }));
       const posted = rows.filter((i) => i.status === "posted");
-      setOpen(posted.filter((i) => i.balance > 0));
+      setInvoices(rows);
+      setApplied(
+        ((apps.data as unknown as { invoice_id: string; amount: number; receipts: { receipt_date: string } | null }[]) ?? []).map((a) => ({
+          invoice_id: String(a.invoice_id),
+          amount: Number(a.amount),
+          date: a.receipts?.receipt_date ?? "",
+        })),
+      );
+      setWriteoffDate(Object.fromEntries(((wo.data as Record<string, unknown>[]) ?? []).map((w) => [String(w.invoice_id), String(w.writeoff_date)])));
       const byClient: Record<string, number> = {};
       for (const i of posted) if (i.impairment) byClient[i.tercero_id] = (byClient[i.tercero_id] ?? 0) + i.impairment;
       setImpairmentByClient(byClient);
@@ -112,10 +131,23 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
   }, [companyId]);
 
   const base = `/companies/${companyId}/ventas`;
+  // Hoy: saldo de cada factura publicada. Al corte: facturas emitidas hasta ese día, menos los cobros hasta ese día,
+  // sin las que ya estaban castigadas. Las facturas y cobros anulados no cuentan.
+  let open: Open[];
+  if (!historic) {
+    open = invoices.filter((i) => i.status === "posted" && i.balance > 0);
+  } else {
+    const paidAt = new Map<string, number>();
+    for (const a of applied) if (a.date && a.date <= cutoff) paidAt.set(a.invoice_id, (paidAt.get(a.invoice_id) ?? 0) + a.amount);
+    open = invoices
+      .filter((i) => i.issue_date <= cutoff && !(writeoffDate[i.id] && writeoffDate[i.id] <= cutoff))
+      .map((i) => ({ ...i, balance: Math.round((i.net_total - (paidAt.get(i.id) ?? 0)) * 100) / 100 }))
+      .filter((i) => i.balance > 0);
+  }
   const buckets = [0, 0, 0, 0, 0];
   const byClient = new Map<string, number[]>();
   for (const i of open) {
-    const b = agingBucket(daysBetween(i.due_date, today));
+    const b = agingBucket(daysBetween(i.due_date, cutoff));
     buckets[b] += i.balance;
     const row = byClient.get(i.tercero_id) ?? [0, 0, 0, 0, 0];
     row[b] += i.balance;
@@ -136,36 +168,38 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
   const castRows = castigadas.filter((c) => match(c.tercero_id) || c.number.toLowerCase().includes(q));
 
   const priority = [...open]
-    .filter((i) => daysBetween(i.due_date, today) > 0)
+    .filter((i) => daysBetween(i.due_date, cutoff) > 0)
     .sort((a, b) => a.due_date.localeCompare(b.due_date))
     .slice(0, 4)
     .map((i) => ({
       key: i.id,
       title: `${i.number} · ${terceros[i.tercero_id]?.name ?? "Cliente"}`,
-      detail: `${money(i.balance)} por cobrar`,
-      when: `Vencida hace ${daysBetween(i.due_date, today)} días`,
+      detail: `${money(i.balance)} por cobrar${historic ? ` al ${shortDate(cutoff)}` : ""}`,
+      when: `Vencida hace ${daysBetween(i.due_date, cutoff)} días`,
       tone: "warn" as const,
-      href: `${base}/cobros/nuevo?cliente=${i.tercero_id}&factura=${i.id}`,
-      action: "Cobrar",
+      href: historic ? `${base}/facturas/${i.id}` : `${base}/cobros/nuevo?cliente=${i.tercero_id}&factura=${i.id}`,
+      action: historic ? "Ver factura" : "Cobrar",
     }));
   function exportar() {
     const all = [...byClient.entries()].map(([id, b]) => ({ id, b, total: b.reduce((s, v) => s + v, 0), t: terceros[id] })).sort((a, b) => b.total - a.total);
     const imp = (id: string) => impairmentByClient[id] ?? 0;
-    downloadXlsx(fileName("Cartera", today), [
+    downloadXlsx(fileName("Cartera", "al", cutoff), [
       {
         name: "Por cliente",
         rows: [
-          ["Cliente", "Documento", ...AGING_BUCKETS, "Total", "Deterioro"],
-          ...all.map((r) => [r.t?.name ?? "", r.t?.doc_number ?? "", ...r.b, r.total, imp(r.id)]),
-          ["Total", "", ...buckets, total, all.reduce((s, r) => s + imp(r.id), 0)],
+          [`Cartera por edades con corte al ${shortDate(cutoff)}`],
+          [],
+          ["Cliente", "Documento", ...AGING_BUCKETS, "Total", ...(historic ? [] : ["Deterioro"])],
+          ...all.map((r) => [r.t?.name ?? "", r.t?.doc_number ?? "", ...r.b, r.total, ...(historic ? [] : [imp(r.id)])]),
+          ["Total", "", ...buckets, total, ...(historic ? [] : [all.reduce((s, r) => s + imp(r.id), 0)])],
         ],
-        boldRows: [0, all.length + 1],
+        boldRows: [0, 2, all.length + 3],
       },
       {
         name: "Facturas",
         rows: [
           ["Factura", "Cliente", "Emisión", "Vence", "Días de vencida", "Saldo"],
-          ...[...open].sort((a, b) => a.due_date.localeCompare(b.due_date)).map((i) => [i.number, terceros[i.tercero_id]?.name ?? "", i.issue_date, i.due_date, Math.max(0, daysBetween(i.due_date, today)), i.balance]),
+          ...[...open].sort((a, b) => a.due_date.localeCompare(b.due_date)).map((i) => [i.number, terceros[i.tercero_id]?.name ?? "", i.issue_date, i.due_date, Math.max(0, daysBetween(i.due_date, cutoff)), i.balance]),
         ],
       },
     ]);
@@ -179,7 +213,6 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
         subtitle="Lo que tus clientes te deben, según los días que lleva vencida cada factura."
         actions={
           <>
-            <DateChip>Al {shortDate(today)}</DateChip>
             <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded || open.length === 0}>
               <Icon name="down" size={18} />
               Exportar a Excel
@@ -199,13 +232,25 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
       />
       {error && <p className="text-red-700">{error}</p>}
 
-      {loaded && open.length === 0 && castigadas.length === 0 ? (
+      {(invoices.length > 0 || castigadas.length > 0) && (
+        <DateFilter
+          value={selection}
+          onChange={setSelection}
+          today={today}
+          mode="corte"
+          periodTypes={["mes", "trimestre", "semestre", "anio"]}
+          summary={plural(open.length, "factura abierta", "facturas abiertas")}
+          label="Fecha de corte de la cartera"
+        />
+      )}
+
+      {loaded && invoices.length === 0 && castigadas.length === 0 ? (
         <EmptyState title="No tienes cartera pendiente">Cuando registres facturas a crédito, lo que te deben aparecerá aquí.</EmptyState>
       ) : (
         <>
           <SummaryStrip
             items={[
-              { label: "Total por cobrar", value: money(total), icon: "coins", tone: "indigo", hint: `${open.length} factura(s) abiertas` },
+              { label: historic ? `Por cobrar al ${shortDate(cutoff)}` : "Total por cobrar", value: money(total), icon: "coins", tone: "indigo", hint: plural(open.length, "factura abierta", "facturas abiertas") },
               {
                 label: "Vencido",
                 value: money(overdue),
@@ -243,7 +288,7 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
               </section>
             </div>
             <div className="sc-panel-col">
-              <EventsCard title="Para cobrar primero" events={priority} empty="No hay facturas vencidas." />
+              <EventsCard title={historic ? `Las más vencidas al ${shortDate(cutoff)}` : "Para cobrar primero"} events={priority} empty="No hay facturas vencidas." />
             </div>
           </div>
 
@@ -278,15 +323,16 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
                           </th>
                         ))}
                         <th className="text-right">Total</th>
-                        <th className="text-right">Deterioro</th>
-                        <th />
+                        {!historic && <th className="text-right">Deterioro</th>}
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map((r) => (
                         <tr key={r.id}>
                           <td>
-                            {r.t?.name}
+                            <Link href={`${base}/cartera/${r.id}`} className="sc-cell-link" title="Ver el estado de cuenta">
+                              {r.t?.name ?? "Cliente"}
+                            </Link>
                             {r.t && <span className="sc-cell-sub">{docText(r.t)}</span>}
                           </td>
                           {r.b.map((v, k) => (
@@ -297,14 +343,11 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
                           <td className="text-right">
                             <strong>{money(r.total)}</strong>
                           </td>
-                          <td className={`text-right${impairmentByClient[r.id] ? "" : " text-gray-600"}`}>
-                            {impairmentByClient[r.id] ? money(impairmentByClient[r.id]) : "—"}
-                          </td>
-                          <td className="text-right">
-                            <Link href={`${base}/cartera/${r.id}`} className="sc-btn text-sm whitespace-nowrap">
-                              Estado de cuenta
-                            </Link>
-                          </td>
+                          {!historic && (
+                            <td className={`text-right${impairmentByClient[r.id] ? "" : " text-gray-600"}`}>
+                              {impairmentByClient[r.id] ? money(impairmentByClient[r.id]) : "—"}
+                            </td>
+                          )}
                         </tr>
                       ))}
                       <tr className="is-total">
@@ -315,15 +358,17 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
                           </td>
                         ))}
                         <td className="text-right">{money(total)}</td>
-                        <td className="text-right">{money(impairmentTotal)}</td>
-                        <td />
+                        {!historic && <td className="text-right">{money(impairmentTotal)}</td>}
                       </tr>
                     </tbody>
                   </table>
                 </div>
                 <p className="sc-note">
-                  Días de vencida contados al {shortDate(today)}. El deterioro es el que quedó en el último cálculo. El estado de cuenta se puede
-                  imprimir o guardar en PDF para enviarlo al cliente.
+                  Días de vencida contados al {shortDate(cutoff)}.{" "}
+                  {historic
+                    ? "Con una fecha anterior a hoy, la cartera queda como estaba ese día: facturas emitidas hasta esa fecha menos los cobros hasta esa fecha; las facturas y cobros anulados no se cuentan."
+                    : "El deterioro es el que quedó en el último cálculo."}{" "}
+                  Toca un cliente para ver su estado de cuenta, que se puede imprimir o guardar en PDF.
                 </p>
               </>
             ) : castRows.length === 0 ? (

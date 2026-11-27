@@ -178,48 +178,50 @@ export default function MiembrosClient({ companyId }: { companyId: string }) {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl">Miembros</h2>
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
-              <th className="text-left">Correo</th>
-              <th className="text-left">Rol</th>
-              {isOwner && <th className="text-right">Acciones</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => (
-              <tr key={m.user_id}>
-                <td>
-                  {m.email}
-                  {m.user_id === me && <span className="sc-tag ml-2">Tú</span>}
-                </td>
-                <td>
-                  {isOwner && m.role !== "owner" ? (
-                    <select
-                      value={m.role}
-                      onChange={(e) => handleRoleChange(m.user_id, e.target.value as "accountant" | "viewer")}
-                      className="sc-input"
-                    >
-                      <option value="accountant">Contador</option>
-                      <option value="viewer">Lector</option>
-                    </select>
-                  ) : (
-                    ROLE_LABEL[m.role]
-                  )}
-                </td>
-                {isOwner && (
-                  <td className="text-right">
-                    {m.role !== "owner" && (
-                      <button type="button" onClick={() => handleRemove(m.user_id, m.email)} className="sc-btn text-sm">
-                        Quitar
-                      </button>
+        <div className="sc-card sc-table-box p-0">
+          <table className="w-full text-sm">
+            <thead>
+              <tr>
+                <th className="text-left">Correo</th>
+                <th className="text-left">Rol</th>
+                {isOwner && <th className="text-right">Acciones</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((m) => (
+                <tr key={m.user_id}>
+                  <td>
+                    {m.email}
+                    {m.user_id === me && <span className="sc-tag ml-2">Tú</span>}
+                  </td>
+                  <td>
+                    {isOwner && m.role !== "owner" ? (
+                      <select
+                        value={m.role}
+                        onChange={(e) => handleRoleChange(m.user_id, e.target.value as "accountant" | "viewer")}
+                        className="sc-input"
+                      >
+                        <option value="accountant">Contador</option>
+                        <option value="viewer">Lector</option>
+                      </select>
+                    ) : (
+                      ROLE_LABEL[m.role]
                     )}
                   </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  {isOwner && (
+                    <td className="text-right">
+                      {m.role !== "owner" && (
+                        <button type="button" onClick={() => handleRemove(m.user_id, m.email)} className="sc-btn text-sm">
+                          Quitar
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {isOwner && (
@@ -228,21 +230,23 @@ export default function MiembrosClient({ companyId }: { companyId: string }) {
           {invitations.length === 0 ? (
             <p className="text-gray-600">No hay invitaciones pendientes.</p>
           ) : (
-            <table className="w-full text-sm">
-              <tbody>
-                {invitations.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>{inv.email}</td>
-                    <td>{ROLE_LABEL[inv.role]}</td>
-                    <td className="text-right">
-                      <button type="button" onClick={() => handleCancelInvitation(inv.id)} className="sc-btn text-sm">
-                        Cancelar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="sc-card sc-table-box p-0">
+              <table className="w-full text-sm">
+                <tbody>
+                  {invitations.map((inv) => (
+                    <tr key={inv.id}>
+                      <td>{inv.email}</td>
+                      <td>{ROLE_LABEL[inv.role]}</td>
+                      <td className="text-right">
+                        <button type="button" onClick={() => handleCancelInvitation(inv.id)} className="sc-btn text-sm">
+                          Cancelar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       )}

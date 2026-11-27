@@ -8,6 +8,8 @@ import { todayBogota } from "@/lib/payroll/dates";
 import { addDays, shortDate } from "@/lib/ventas/calc";
 import { closing, incomeStatement, missingNames, rollup, type Node, type TbRow } from "@/lib/reports";
 import { downloadXlsx, fileName, type Cell } from "@/lib/xlsx";
+import { rangeLabel } from "@/lib/periodos";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
@@ -20,9 +22,11 @@ const SECTIONS = [
 
 export default function EstadosClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
-  const [at, setAt] = useState(today);
-  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`);
-  const [to, setTo] = useState(today);
+  // Un solo periodo: el estado de resultados va del inicio al final y la situación financiera es al final (fecha de corte)
+  const { selection, range, setSelection } = useDateFilter({ screen: "estados", companyId, today, defaultValue: { kind: "preset", key: "anio" }, capToday: true });
+  const from = range.from ?? "";
+  const to = range.to ?? today;
+  const at = to;
   const [detail, setDetail] = useState<2 | 4>(2);
   const [company, setCompany] = useState({ name: "", nit: "" });
   const [bal, setBal] = useState<Node[]>([]);
@@ -31,12 +35,17 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!at || !from || !to || from > to) return;
+    if (!to || (from && from > to)) return;
     let active = true;
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const tb = (d: string) => supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: d });
-      const [bAt, bTo, bBefore, comp] = await Promise.all([tb(at), tb(to), tb(addDays(from, -1)), supabase.from("companies").select("name, nit").eq("id", companyId).maybeSingle()]);
+      const [bAt, bTo, bBefore, comp] = await Promise.all([
+        tb(at),
+        tb(to),
+        from ? tb(addDays(from, -1)) : Promise.resolve({ data: [] as TbRow[], error: null }),
+        supabase.from("companies").select("name, nit").eq("id", companyId).maybeSingle(),
+      ]);
       const rows = [...((bAt.data as TbRow[] | null) ?? []), ...((bTo.data as TbRow[] | null) ?? [])];
       const need = missingNames(rows, {});
       const tpl = need.length ? await supabase.from("puc_template").select("code, name").in("code", need) : { data: [] };
@@ -79,7 +88,7 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
     }
     esf.push(["", "Total pasivo y patrimonio", totals["2"] + totals["3"]]);
     bold.push(esf.length - 1);
-    const er: Cell[][] = [...head("Estado de resultados", `Del ${from} al ${to}`), ["Código", "Concepto", "Valor"]];
+    const er: Cell[][] = [...head("Estado de resultados", rangeLabel({ from: from || null, to })), ["Código", "Concepto", "Valor"]];
     const boldEr = [0, 4];
     for (const b of pnl) {
       for (const l of b.lines) {
@@ -113,20 +122,19 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
           </>
         }
       />
-      <section className="sc-card sc-noprint flex flex-wrap items-end gap-3">
-        <label className="sc-form-field">
-          Situación financiera al
-          <input className="sc-input" type="date" value={at} onChange={(e) => setAt(e.target.value || today)} />
-        </label>
-        <label className="sc-form-field">
-          Resultados desde
-          <input className="sc-input" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="sc-form-field">
-          hasta
-          <input className="sc-input" type="date" value={to} onChange={(e) => setTo(e.target.value || today)} />
-        </label>
-        <div className="sc-form-field">
+      <DateFilter
+        value={selection}
+        onChange={setSelection}
+        today={today}
+        range={range}
+        presets={["mes", "mes-anterior", "anio", "anio-anterior"]}
+        label="Periodo de los estados financieros"
+      />
+      <section className="sc-toolbar sc-noprint">
+        <p className="m-0 flex-1 text-sm text-gray-600">
+          La situación financiera es al {shortDate(at)} y los resultados van {from ? `del ${shortDate(from)}` : "desde el inicio"} al {shortDate(to)}.
+        </p>
+        <div className="sc-form-field sc-form-inline">
           <span>Detalle</span>
           <div className="sc-seg" role="group" aria-label="Detalle">
             <button type="button" aria-pressed={detail === 2} onClick={() => setDetail(2)}>
@@ -173,7 +181,8 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
                     ...rowsOf(c).map((n) => (
                       <tr key={n.code}>
                         <td>
-                          <span className="text-gray-600">{n.code}</span> {n.name}
+                          {n.name}
+                          <span className="sc-code">{n.code}</span>
                         </td>
                         <td className="text-right">{money(closing(n))}</td>
                       </tr>
@@ -204,7 +213,7 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
 
       <section className="sc-card">
         <h2 className="sc-h2">
-          Estado de resultados · del {shortDate(from)} al {shortDate(to)}
+          Estado de resultados · {from ? `del ${shortDate(from)}` : "desde el inicio"} al {shortDate(to)}
         </h2>
         <table className="mt-3 w-full text-sm">
           <tbody>
@@ -217,7 +226,8 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
                 ...l.detail.map((n) => (
                   <tr key={`${l.line.key}-${n.code}`} className="text-gray-600">
                     <td style={{ paddingLeft: 26 }}>
-                      {n.code} {n.name}
+                      {n.name}
+                      <span className="sc-code">{n.code}</span>
                     </td>
                     <td className="text-right">{money(n.d)}</td>
                   </tr>

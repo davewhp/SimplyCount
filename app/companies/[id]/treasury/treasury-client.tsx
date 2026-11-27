@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import EmptyState from "@/components/empty-state";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
+import { addDaysIso } from "@/lib/periodos";
+import { plural } from "@/lib/format";
+import { shortDate } from "@/lib/ventas/calc";
 
 type Kind = "caja" | "banco" | "ahorros" | "billetera";
 type Direction = "entrada" | "salida";
@@ -19,7 +23,9 @@ type Treasury = {
   banks: { name: string } | null;
 };
 type Concept = { id: string; code: string; name: string; direction: Direction };
-type TrialRow = { account_id: string; balance: number };
+type TrialRow = { account_id: string; balance: number; total_debit?: number; total_credit?: number };
+type Sums = { balance: number; debit: number; credit: number };
+type Move = { key: string; date: string; accountId: string; description: string; debit: number; credit: number };
 
 const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP" });
 const KIND_LABEL: Record<Kind, string> = {
@@ -52,6 +58,16 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
   const [treasuryId, setTreasuryId] = useState("");
   const [conceptId, setConceptId] = useState("");
   const [moveDate, setMoveDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // Saldos al inicio y al final del periodo elegido, y los movimientos de caja y bancos en ese periodo
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const { selection, range, setSelection } = useDateFilter({ screen: "tesoreria", companyId, today, defaultValue: { kind: "preset", key: "mes" }, capToday: true });
+  const from = range.from;
+  const to = range.to ?? today;
+  const [opening, setOpening] = useState<Record<string, Sums>>({});
+  const [closing, setClosing] = useState<Record<string, Sums>>({});
+  const [moves, setMoves] = useState<Move[]>([]);
+  const [moveCount, setMoveCount] = useState(0);
+  const [version, setVersion] = useState(0);
   const [amount, setAmount] = useState("");
   const [moveDescription, setMoveDescription] = useState("");
 
@@ -124,6 +140,58 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
     }
   }
 
+  const accountIds = treasury.map((t) => t.account_id).join(",");
+  useEffect(() => {
+    if (!accountIds) return;
+    let active = true;
+    (async () => {
+      const supabase = createSupabaseBrowserClient();
+      const ids = accountIds.split(",");
+      const [end, start, lines] = await Promise.all([
+        supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: to }),
+        from ? supabase.rpc("trial_balance", { p_company_id: companyId, p_date_to: addDaysIso(from, -1) }) : Promise.resolve({ data: [] as TrialRow[], error: null }),
+        (() => {
+          let q = supabase
+            .from("journal_lines")
+            .select("id, account_id, debit, credit, journal_entries!inner(entry_date, description, status)", { count: "exact" })
+            .eq("company_id", companyId)
+            .in("account_id", ids)
+            .eq("journal_entries.status", "posted")
+            .lte("journal_entries.entry_date", to);
+          if (from) q = q.gte("journal_entries.entry_date", from);
+          return q.limit(1000);
+        })(),
+      ]);
+      if (!active) return;
+      const err = end.error ?? start.error ?? lines.error;
+      if (err) {
+        setError(`No se pudieron cargar los movimientos: ${err.message}`);
+        return;
+      }
+      const toMap = (rows: TrialRow[] | null): Record<string, Sums> =>
+        Object.fromEntries((rows ?? []).map((r) => [r.account_id, { balance: Number(r.balance), debit: Number(r.total_debit ?? 0), credit: Number(r.total_credit ?? 0) }]));
+      setClosing(toMap(end.data as TrialRow[]));
+      setOpening(toMap(start.data as TrialRow[]));
+      type Raw = { id: string; account_id: string; debit: number; credit: number; journal_entries: { entry_date: string; description: string } | null };
+      setMoves(
+        ((lines.data as unknown as Raw[]) ?? [])
+          .map((l) => ({
+            key: l.id,
+            date: l.journal_entries?.entry_date ?? "",
+            accountId: l.account_id,
+            description: l.journal_entries?.description ?? "",
+            debit: Number(l.debit),
+            credit: Number(l.credit),
+          }))
+          .sort((a, b) => a.date.localeCompare(b.date)),
+      );
+      setMoveCount(lines.count ?? 0);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [companyId, accountIds, from, to, version]);
+
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     supabase.auth.getUser().then(({ data }) => {
@@ -159,6 +227,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
     setLast4("");
     setBankId("");
     loadAll();
+    setVersion((v) => v + 1);
   }
 
   async function handleMovement(e: React.FormEvent<HTMLFormElement>) {
@@ -184,6 +253,7 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
     setAmount("");
     setMoveDescription("");
     loadAll();
+    setVersion((v) => v + 1);
   }
 
   const selectedTreasury = treasury.find((t) => t.id === treasuryId);
@@ -206,27 +276,108 @@ export default function TreasuryClient({ companyId }: { companyId: string }) {
         <p className="sc-alert">{alert}</p>
       )}
 
-      {/* Saldos de cuentas */}
+      {/* Saldos y movimientos de caja y bancos en el periodo elegido */}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Cuentas y saldos</h2>
         {treasury.length === 0 ? (
           <EmptyState title="Aún no tienes cuentas de tesorería">Crea una caja, una cuenta bancaria o una billetera para registrar entradas y salidas.</EmptyState>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {treasury.map((t) => (
-              <li key={t.id} className="sc-card flex items-center justify-between">
-                <div>
-                  <span className="font-medium">{t.name}</span>
-                  <span className="ml-2 text-sm text-gray-600">
-                    {KIND_LABEL[t.kind]}
-                    {t.banks?.name ? ` · ${t.banks.name}` : ""}
-                    {t.last4 ? ` · ****${t.last4}` : ""}
-                  </span>
-                </div>
-                <span className="font-medium">{money.format(balances[t.account_id] ?? 0)}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <DateFilter
+              value={selection}
+              onChange={setSelection}
+              today={today}
+              range={range}
+              presets={["todo", "mes", "mes-anterior", "anio"]}
+              summary={plural(moveCount, "movimiento", "movimientos")}
+              label="Periodo de los saldos y movimientos"
+            />
+            <div className="sc-card sc-table-box p-0">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr>
+                    <th className="text-left">Cuenta</th>
+                    <th className="text-right">{from ? `Saldo al ${shortDate(addDaysIso(from, -1))}` : "Saldo inicial"}</th>
+                    <th className="text-right">Entradas</th>
+                    <th className="text-right">Salidas</th>
+                    <th className="text-right">Saldo al {shortDate(to)}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {treasury.map((t) => {
+                    // Entradas y salidas del periodo: lo acumulado al final menos lo acumulado antes de empezar
+                    const a = opening[t.account_id];
+                    const b = closing[t.account_id];
+                    const ins = (b?.debit ?? 0) - (a?.debit ?? 0);
+                    const outs = (b?.credit ?? 0) - (a?.credit ?? 0);
+                    return (
+                      <tr key={t.id}>
+                        <td>
+                          <strong>{t.name}</strong>
+                          <span className="sc-cell-sub">
+                            {KIND_LABEL[t.kind]}
+                            {t.banks?.name ? ` · ${t.banks.name}` : ""}
+                            {t.last4 ? ` · ****${t.last4}` : ""}
+                          </span>
+                        </td>
+                        <td className="text-right">{money.format(a?.balance ?? 0)}</td>
+                        <td className="text-right">{money.format(ins)}</td>
+                        <td className="text-right">{money.format(outs)}</td>
+                        <td className="text-right">
+                          <strong>{money.format(b?.balance ?? balances[t.account_id] ?? 0)}</strong>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="is-total">
+                    <td>Total caja y bancos</td>
+                    <td className="text-right">{money.format(treasury.reduce((s, t) => s + (opening[t.account_id]?.balance ?? 0), 0))}</td>
+                    <td className="text-right">{money.format(treasury.reduce((s, t) => s + (closing[t.account_id]?.debit ?? 0) - (opening[t.account_id]?.debit ?? 0), 0))}</td>
+                    <td className="text-right">{money.format(treasury.reduce((s, t) => s + (closing[t.account_id]?.credit ?? 0) - (opening[t.account_id]?.credit ?? 0), 0))}</td>
+                    <td className="text-right">{money.format(treasury.reduce((s, t) => s + (closing[t.account_id]?.balance ?? 0), 0))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h2 className="mt-2 text-lg font-medium">Movimientos de caja y bancos</h2>
+            {moves.length === 0 ? (
+              <p className="text-sm text-gray-600">No hay entradas ni salidas en estas fechas.</p>
+            ) : (
+              <div className="sc-card sc-table-box p-0">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className="text-center">Fecha</th>
+                      <th className="text-left">Cuenta</th>
+                      <th className="text-left">Detalle</th>
+                      <th className="text-right">Entrada</th>
+                      <th className="text-right">Salida</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {moves.map((m) => (
+                      <tr key={m.key}>
+                        <td className="text-center">{shortDate(m.date)}</td>
+                        <td>{treasury.find((t) => t.account_id === m.accountId)?.name ?? ""}</td>
+                        <td>{m.description}</td>
+                        <td className="text-right">{m.debit ? money.format(m.debit) : ""}</td>
+                        <td className="text-right">{m.credit ? money.format(m.credit) : ""}</td>
+                      </tr>
+                    ))}
+                    <tr className="is-total">
+                      <td colSpan={3}>{moveCount > moves.length ? `Total de los primeros ${plural(moves.length, "movimiento", "movimientos")} de ${moveCount.toLocaleString("es-CO")}` : `Total · ${plural(moves.length, "movimiento", "movimientos")}`}</td>
+                      <td className="text-right">{money.format(moves.reduce((s, m) => s + m.debit, 0))}</td>
+                      <td className="text-right">{money.format(moves.reduce((s, m) => s + m.credit, 0))}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {moveCount > moves.length && (
+              <p className="sc-note">Se muestran los primeros {moves.length.toLocaleString("es-CO")} movimientos. Elige un periodo más corto para verlos todos; los saldos de arriba sí incluyen todo.</p>
+            )}
+          </>
         )}
       </section>
 

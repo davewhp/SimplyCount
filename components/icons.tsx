@@ -24,6 +24,7 @@ const PATHS = {
   bell: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
   "chev-down": "M6 9l6 6 6-6",
   "chev-left": "M15 6l-6 6 6 6",
+  "chev-right": "M9 6l6 6-6 6",
   updown: "M8 9.5l4-4 4 4M8 14.5l4 4 4-4",
   "arrow-right": "M5 12h14M13 6l6 6-6 6",
   trend: "M3 17l6-6 4 4 8-8M15 7h6v6",

@@ -5,7 +5,9 @@
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { inRange, rangeLabel } from "@/lib/periodos";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { monthPeriod, vatPeriods } from "@/lib/compras/calc";
@@ -29,7 +31,12 @@ const FORM: Record<Tax, string> = { iva: "Formulario 300", retencion: "Formulari
 
 export default function ImpuestosClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
-  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const { selection, range, setSelection } = useDateFilter({ screen: "impuestos", companyId, today, defaultValue: { kind: "preset", key: "anio" } });
+  // Periodos que tocan las fechas elegidas, hasta tres años hacia atrás
+  const toYear = Number((range.to ?? today).slice(0, 4));
+  const fromYear = Math.max(Number((range.from ?? `${toYear - 2}`).slice(0, 4)), toYear - 2);
+  const rFrom = range.from ?? `${fromYear}-01-01`;
+  const rTo = range.to ?? today;
   const [settings, setSettings] = useState<Settings>({ vat_responsible: true, vat_period: "cuatrimestral", withholding_agent: true, large_taxpayer: false });
   const [profile, setProfile] = useState<TaxProfile | null>(null);
   const [nit, setNit] = useState("");
@@ -70,8 +77,10 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
         withholding_agent: comp.data?.withholding_agent !== false,
         large_taxpayer: !!comp.data?.large_taxpayer,
       };
-      const ivaP = vatPeriods(year, s.vat_period).filter((p) => p.from <= today);
-      const months = Array.from({ length: 12 }, (_, k) => monthPeriod(`${year}-${String(k + 1).padStart(2, "0")}-01`)).filter((p) => p.from <= today);
+      const years = Array.from({ length: toYear - fromYear + 1 }, (_, k) => fromYear + k);
+      const touches = (p: { from: string; to: string }) => p.from <= rTo && p.to >= rFrom && p.from <= today;
+      const ivaP = years.flatMap((y) => vatPeriods(y, s.vat_period)).filter(touches);
+      const months = years.flatMap((y) => Array.from({ length: 12 }, (_, k) => monthPeriod(`${y}-${String(k + 1).padStart(2, "0")}-01`))).filter(touches);
       const asks = [
         ...ivaP.map((p) => ({ tax: "iva" as Tax, ...p })),
         ...months.map((p) => ({ tax: "retencion" as Tax, ...p })),
@@ -112,7 +121,7 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
     return () => {
       active = false;
     };
-  }, [companyId, year, reload, today]);
+  }, [companyId, fromYear, toYear, rFrom, rTo, reload, today]);
 
   const dueOf = (p: Period) => {
     const y = Number(p.to.slice(0, 4));
@@ -133,7 +142,9 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
   const ica = periods.filter((p) => p.tax === "ica" && p.lines.length > 0);
   const dueNow = periods.filter((p) => state(p).tag === "due");
   const current = iva.find((p) => p.to >= today) ?? iva[iva.length - 1];
-  const paidYear = payments.filter((p) => p.status === "posted" && p.payment_date.startsWith(String(year))).reduce((s, p) => s + p.amount, 0);
+  const shownPayments = payments.filter((p) => inRange(p.payment_date, range));
+  const paidInRange = shownPayments.filter((p) => p.status === "posted");
+  const paidTotal = paidInRange.reduce((s, p) => s + p.amount, 0);
 
   async function registerPayment() {
     if (!pay) return;
@@ -166,11 +177,11 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
   }
 
   function exportar() {
-    downloadXlsx(fileName("Impuestos", company, String(year)), [
+    downloadXlsx(fileName("Impuestos", company, rangeLabel(range)), [
       { name: "IVA", rows: [["Periodo", "Desde", "Hasta", "Generado", "Descontable", "Retenido", "A pagar", "Estado"], ...iva.map((p) => [p.label, p.from, p.to, ...["generado", "descontable", "retenido"].map((c) => p.lines.find((l) => l.code === c)?.amount ?? 0), p.total, state(p).text])] },
       { name: "Retención en la fuente", rows: [["Mes", "Concepto", "Cuenta", "Valor"], ...ret.flatMap((p) => p.lines.map((l) => [p.label, l.label, l.code, l.amount])), ...ret.map((p) => [p.label, "Total a pagar", "", p.total])] },
       { name: "ReteICA", rows: [["Mes", "Valor", "Estado"], ...ica.map((p) => [p.label, p.total, state(p).text])] },
-      { name: "Pagos", rows: [["Impuesto", "Periodo", "Pagado el", "Cuenta", "Valor", "Estado"], ...payments.map((p) => [TAX_LABEL[p.tax], `${p.period_start} a ${p.period_end}`, p.payment_date, p.treasury_accounts?.name ?? "", p.amount, p.status === "voided" ? "Anulado" : "Registrado"])] },
+      { name: "Pagos", rows: [["Impuesto", "Periodo", "Pagado el", "Cuenta", "Valor", "Estado"], ...shownPayments.map((p) => [TAX_LABEL[p.tax], `${p.period_start} a ${p.period_end}`, p.payment_date, p.treasury_accounts?.name ?? "", p.amount, p.status === "voided" ? "Anulado" : "Registrado"])] },
     ]);
   }
 
@@ -194,13 +205,13 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
           <td className="text-right">
             <strong>{money(p.total)}</strong>
           </td>
-          <td>
+          <td className="text-center">
             <StatusTag status={st.tag}>{st.text}</StatusTag>
           </td>
           <td className="text-right">
             {canWrite && st.tag === "due" && (
-              <button type="button" className="sc-btn sc-btn-sm" onClick={() => { setPay(p); setPayDate(today); setPayRef(""); }}>
-                Registrar pago
+              <button type="button" className="sc-btn sc-btn-sm" aria-label={`Registrar el pago de ${p.label}`} onClick={() => { setPay(p); setPayDate(today); setPayRef(""); }}>
+                Pagar
               </button>
             )}
           </td>
@@ -236,16 +247,6 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
         subtitle="Cuánto le debes a la DIAN por IVA y retenciones, calculado con tus propios documentos."
         actions={
           <>
-            <label className="sc-form-field">
-              <span className="sr-only">Año</span>
-              <select className="sc-input" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Año">
-                {[0, 1, 2].map((k) => Number(today.slice(0, 4)) - k).map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded}>
               <Icon name="down" size={18} />
               Exportar a Excel
@@ -255,6 +256,17 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
       />
       {status && <p className="sc-alert" data-tone="ok">{status}</p>}
       {error && <p className="sc-alert" data-tone="warn">{error}</p>}
+
+      <DateFilter
+        value={selection}
+        onChange={setSelection}
+        today={today}
+        presets={["mes-anterior", "anio", "anio-anterior"]}
+        periodTypes={["mes", "bimestre", "cuatrimestre", "anio"]}
+        allowAll={false}
+        summary={plural(periods.filter((p) => p.tax !== "ica").length, "periodo", "periodos")}
+        label="Periodos de impuestos"
+      />
 
       <SummaryStrip
         items={[
@@ -273,7 +285,7 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
             hint: dueNow.length ? `${dueNow.length} periodo(s) cerrado(s) sin pago` : "Nada pendiente",
             ...(dueNow.length ? { trend: "bad" as const } : {}),
           },
-          { label: `Pagado en ${year}`, value: money(paidYear), icon: "check-circle", tone: "mint", hint: `${payments.filter((p) => p.status === "posted" && p.payment_date.startsWith(String(year))).length} pago(s)` },
+          { label: "Pagado en estas fechas", value: money(paidTotal), icon: "check-circle", tone: "mint", hint: plural(paidInRange.length, "pago", "pagos") },
           { label: "Retención de este mes", value: money(ret.find((p) => p.from <= today && p.to >= today)?.total ?? 0), icon: "coins", tone: "indigo", hint: "Se paga el mes siguiente" },
         ]}
       />
@@ -300,8 +312,10 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
                   <th className="text-right">Pagaste (descontable)</th>
                   <th className="text-right">Te retuvieron</th>
                   <th className="text-right">A pagar</th>
-                  <th className="text-left">Estado</th>
-                  <th />
+                  <th className="text-center">Estado</th>
+                  <th className="text-right">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>{iva.map(row)}</tbody>
@@ -325,8 +339,10 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
                 <tr>
                   <th className="text-left">Mes</th>
                   <th className="text-right">A pagar</th>
-                  <th className="text-left">Estado</th>
-                  <th />
+                  <th className="text-center">Estado</th>
+                  <th className="text-right">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>{[...ret].reverse().map(row)}</tbody>
@@ -342,7 +358,7 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
               </div>
             </header>
             {ica.length === 0 ? (
-              <p className="text-sm text-gray-600">No has practicado reteICA en {year}.</p>
+              <p className="text-sm text-gray-600">No has practicado reteICA en estas fechas.</p>
             ) : (
               <table className="w-full text-sm">
                 <tbody>{[...ica].reverse().map(row)}</tbody>
@@ -400,8 +416,8 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
 
       <section className="sc-card">
         <h2 className="sc-h2">Pagos de impuestos</h2>
-        {payments.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-600">Todavía no has registrado pagos de impuestos.</p>
+        {shownPayments.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-600">{payments.length === 0 ? "Todavía no has registrado pagos de impuestos." : "No hay pagos de impuestos en estas fechas."}</p>
         ) : (
           <div className="sc-table-box mt-2">
             <table className="w-full text-sm">
@@ -409,14 +425,16 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
                 <tr>
                   <th className="text-left">Impuesto</th>
                   <th className="text-left">Periodo</th>
-                  <th className="text-left">Pagado el</th>
-                  <th className="text-left">Desde</th>
+                  <th className="text-center">Pagado el</th>
+                  <th className="text-left">Salió de</th>
                   <th className="text-right">Valor</th>
-                  <th />
+                  <th className="text-right">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {payments.map((p) => (
+                {shownPayments.map((p) => (
                   <tr key={p.id}>
                     <td>
                       {TAX_LABEL[p.tax]}
@@ -425,7 +443,7 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
                     <td>
                       {shortDate(p.period_start)} a {shortDate(p.period_end)}
                     </td>
-                    <td>{shortDate(p.payment_date)}</td>
+                    <td className="text-center">{shortDate(p.payment_date)}</td>
                     <td>{p.treasury_accounts?.name}</td>
                     <td className="text-right">{p.status === "voided" ? <s>{money(p.amount)}</s> : money(p.amount)}</td>
                     <td className="text-right">

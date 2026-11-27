@@ -153,7 +153,7 @@ export default function AjusteForm({ companyId, initialProduct }: { companyId: s
                   <td>
                     {r.name}
                     <span className="sc-cell-sub">
-                      {r.code ? `${r.code} · ` : ""}
+                      {r.code ? `Código ${r.code} · ` : ""}
                       costo promedio {money(r.avg)}
                     </span>
                   </td>

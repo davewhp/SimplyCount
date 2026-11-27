@@ -8,6 +8,7 @@ import { useTaxTable } from "@/lib/tax/use-tax-table";
 import { todayBogota } from "@/lib/payroll/dates";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
+import { docText } from "@/components/ventas-ui";
 
 type Employee = {
   id: string;
@@ -477,7 +478,7 @@ export default function EmpleadosClient({ companyId }: { companyId: string }) {
                         {e.position && <span className="sc-effect">{e.position}</span>}
                       </td>
                       <td>
-                        {e.doc_type} {e.doc_number}
+                        {docText({ doc_type: e.doc_type, doc_number: e.doc_number, check_digit: null })}
                       </td>
                       <td className="text-right">
                         {money(Number(e.salary))}

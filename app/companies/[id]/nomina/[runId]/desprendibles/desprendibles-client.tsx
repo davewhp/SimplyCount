@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import { OVERTIME_TYPES } from "@/lib/payroll/calc";
 import { formatDate, formatPeriod } from "@/lib/payroll/dates";
 import { itemToBreakdown } from "@/components/payroll-ui";
+import { docText } from "@/components/ventas-ui";
 
 type Item = Record<string, unknown> & { id: string; employee_name: string; doc_type: string; doc_number: string };
 type Run = { period_start: string; period_end: string; payment_date: string; status: string };
@@ -96,7 +97,7 @@ export default function DesprendiblesClient({ companyId, runId }: { companyId: s
                 </div>
               </header>
               <p className="sc-payslip-emp">
-                <strong>{it.employee_name}</strong> · {it.doc_type} {it.doc_number} · {r.days} días liquidados
+                <strong>{it.employee_name}</strong> · {docText({ doc_type: it.doc_type, doc_number: it.doc_number, check_digit: null })} · {r.days} días liquidados
               </p>
               <div className="sc-payslip-cols">
                 <table>

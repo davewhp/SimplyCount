@@ -4,13 +4,15 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { inRange, rangeLabel } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { PURCHASE_STATE, purchaseLabel, purchaseState, type PurchaseState } from "@/lib/compras/calc";
 import { downloadXlsx, fileName } from "@/lib/xlsx";
 import EmptyState from "@/components/empty-state";
 import { Icon } from "@/components/icons";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { PURCHASE_COLUMNS, PurchaseTag, toPurchase, type PurchaseRow } from "../shared";
 
 const FILTERS: { key: "todas" | "abiertas" | PurchaseState; label: string }[] = [
@@ -32,6 +34,7 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("todas");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { selection, range, setSelection } = useDateFilter({ screen: "compras-facturas", companyId, today, defaultValue: { kind: "preset", key: "todo" } });
 
   useEffect(() => {
     let active = true;
@@ -68,9 +71,9 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
       const okFilter = filter === "todas" ? s !== "void" : filter === "abiertas" ? s === "open" || s === "partial" || s === "due" : s === filter;
       const okQuery =
         !q || purchaseLabel(r.number).toLowerCase().includes(q) || r.supplier_number.toLowerCase().includes(q) || (names[r.tercero_id] ?? "").toLowerCase().includes(q);
-      return okFilter && okQuery;
+      return okFilter && okQuery && inRange(r.issue_date, range);
     });
-  }, [rows, filter, query, names, today]);
+  }, [rows, filter, query, names, today, range]);
 
   const totals = visible.reduce((a, r) => ({ total: a.total + r.total, saldo: a.saldo + (r.status === "posted" ? r.net_total - r.paid : 0) }), { total: 0, saldo: 0 });
   const base = `/companies/${companyId}/compras`;
@@ -80,6 +83,8 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
       {
         name: "Facturas",
         rows: [
+          [`Facturas de proveedor · ${rangeLabel(range)}`],
+          [],
           ["Número", "Factura del proveedor", "Proveedor", "Fecha", "Vence", "Subtotal", "IVA", "Total", "Retenciones", "A pagar", "Pagado", "Saldo", "Estado"],
           ...visible.map((r) => [
             purchaseLabel(r.number),
@@ -97,6 +102,7 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
             PURCHASE_STATE[purchaseState(r, today)].label,
           ]),
         ],
+        boldRows: [0, 2],
       },
     ]);
   }
@@ -123,8 +129,16 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
       </header>
       {error && <p className="text-red-700">{error}</p>}
 
+      <DateFilter
+        value={selection}
+        onChange={setSelection}
+        today={today}
+        presets={["todo", "mes", "mes-anterior", "anio"]}
+        summary={plural(visible.length, "factura", "facturas")}
+        label="Fecha de las facturas de proveedor"
+      />
       <div className="sc-toolbar">
-        <div className="sc-seg" role="group" aria-label="Filtrar facturas">
+        <div className="sc-seg sc-seg-wrap" role="group" aria-label="Filtrar facturas por estado">
           {FILTERS.map((f) => (
             <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
               {f.label}
@@ -168,12 +182,14 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
                 <tr>
                   <th className="text-left">Número</th>
                   <th className="text-left">Proveedor</th>
-                  <th className="text-left">Fecha</th>
-                  <th className="text-left">Vence</th>
+                  <th className="text-center">Fecha</th>
+                  <th className="text-center">Vence</th>
                   <th className="text-right">Total</th>
                   <th className="text-right">Por pagar</th>
-                  <th className="text-left">Estado</th>
-                  <th />
+                  <th className="text-center">Estado</th>
+                  <th className="text-right">
+                    <span className="sr-only">Ver</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -186,11 +202,11 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
                       <span className="sc-cell-sub">Fact. {r.supplier_number}</span>
                     </td>
                     <td>{names[r.tercero_id]}</td>
-                    <td>{shortDate(r.issue_date)}</td>
-                    <td>{r.payment_form === "contado" ? "Contado" : shortDate(r.due_date)}</td>
+                    <td className="text-center">{shortDate(r.issue_date)}</td>
+                    <td className="text-center">{r.payment_form === "contado" ? "Contado" : shortDate(r.due_date)}</td>
                     <td className="text-right">{money(r.total)}</td>
                     <td className="text-right">{r.status === "posted" ? money(r.net_total - r.paid) : "—"}</td>
-                    <td>
+                    <td className="text-center">
                       <PurchaseTag state={purchaseState(r, today)} />
                     </td>
                     <td className="text-right">
@@ -202,7 +218,7 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
                 ))}
                 {visible.length > 0 && (
                   <tr className="is-total">
-                    <td colSpan={4}>{visible.length} factura(s)</td>
+                    <td colSpan={4}>Total · {plural(visible.length, "factura", "facturas")}</td>
                     <td className="text-right">{money(totals.total)}</td>
                     <td className="text-right">{money(totals.saldo)}</td>
                     <td colSpan={2} />
@@ -210,7 +226,7 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
                 )}
               </tbody>
             </table>
-            {visible.length === 0 && <p className="p-4 text-sm text-gray-600">Ninguna factura con este filtro.</p>}
+            {visible.length === 0 && <p className="p-4 text-sm text-gray-600">Ninguna factura con estas fechas y este filtro.</p>}
           </div>
         </>
       )}

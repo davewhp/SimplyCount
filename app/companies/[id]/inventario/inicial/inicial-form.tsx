@@ -119,7 +119,7 @@ export default function InicialForm({ companyId }: { companyId: string }) {
                   <td>
                     {p.name}
                     <span className="sc-cell-sub">
-                      {p.code ? `${p.code} · ` : ""}
+                      {p.code ? `Código ${p.code} · ` : ""}
                       {p.unit}
                     </span>
                   </td>

@@ -11,3 +11,6 @@ const compactFmt = new Intl.NumberFormat("es-CO", {
 export const money = (n: number) => moneyFmt.format(Math.round(n || 0));
 export const compactMoney = (n: number) => compactFmt.format(n || 0);
 export const percent = (n: number) => `${(n * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 })} %`;
+
+/** «1 factura», «7 facturas». */
+export const plural = (n: number, one: string, many: string) => `${n.toLocaleString("es-CO")} ${n === 1 ? one : many}`;

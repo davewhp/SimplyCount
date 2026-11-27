@@ -4,15 +4,15 @@
 // su margen y su parte de la utilidad bruta. Los servicios no llevan costo directo.
 import { useState } from "react";
 import { money } from "@/lib/format";
-import { shortDate } from "@/lib/ventas/calc";
-import { millions, pct, productMargin, type PeriodKey, type ProductRow } from "@/lib/rentabilidad";
+import { millions, pct, productMargin, type ProductRow } from "@/lib/rentabilidad";
 import { RankedBars } from "@/components/charts";
-import { DateChip, PanelHead, SummaryStrip } from "@/components/panel";
+import { PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import { StatusTag } from "@/components/ventas-ui";
-import { MarginBar, PeriodPicker } from "@/components/rentabilidad-ui";
-import { exportRentabilidad, useProfitability, type ProfitData } from "../data";
+import { MarginBar } from "@/components/rentabilidad-ui";
+import DateFilter, { type DateFilterProps } from "@/components/date-filter";
+import { exportRentabilidad, useProfitFilter, useProfitability, type ProfitData } from "../data";
 
 type Kind = "todos" | "producto" | "servicio";
 type Sort = "utilidad" | "ventas" | "margen" | "vendidas";
@@ -27,12 +27,12 @@ const gp = (p: ProductRow) => p.sales - p.cost;
 const qty = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 2 });
 
 export default function ProductosClient({ companyId }: { companyId: string }) {
-  const [period, setPeriod] = useState<PeriodKey>("anio");
-  const { data, error, loading } = useProfitability(companyId, period);
-  return <ProductosView companyId={companyId} data={data} error={error} loading={loading} period={period} onPeriod={setPeriod} />;
+  const { range, filterProps } = useProfitFilter(companyId);
+  const { data, error, loading } = useProfitability(companyId, range);
+  return <ProductosView companyId={companyId} data={data} error={error} loading={loading} filter={filterProps} />;
 }
 
-export function ProductosView({ data, error, loading, period, onPeriod }: { companyId?: string; data: ProfitData | null; error: string | null; loading: boolean; period: PeriodKey; onPeriod: (k: PeriodKey) => void }) {
+export function ProductosView({ data, error, loading, filter }: { companyId?: string; data: ProfitData | null; error: string | null; loading: boolean; filter: DateFilterProps }) {
   const [kind, setKind] = useState<Kind>("todos");
   const [sort, setSort] = useState<Sort>("utilidad");
   const [query, setQuery] = useState("");
@@ -67,9 +67,6 @@ export function ProductosView({ data, error, loading, period, onPeriod }: { comp
         subtitle="Qué productos te dejan más y cuáles casi no te dejan."
         actions={
           <>
-            <DateChip>
-              {shortDate(data.from)} – {shortDate(data.to)}
-            </DateChip>
             <button type="button" className="sc-btn" onClick={() => exportRentabilidad(data)} disabled={loading || data.months.length === 0}>
               <Icon name="down" size={18} />
               Exportar a Excel
@@ -77,7 +74,7 @@ export function ProductosView({ data, error, loading, period, onPeriod }: { comp
           </>
         }
       />
-      <PeriodPicker value={period} onChange={onPeriod} />
+      <DateFilter {...filter} summary={`${all.length.toLocaleString("es-CO")} ${all.length === 1 ? "producto" : "productos"}`} />
       {error && (
         <p className="sc-alert" data-tone="warn">
           {error}
@@ -177,7 +174,7 @@ export function ProductosView({ data, error, loading, period, onPeriod }: { comp
                         <td>
                           <strong>{p.name}</strong>
                           <span className="sc-cell-sub">
-                            {p.code ? `${p.code} · ` : ""}
+                            {p.code ? `Código ${p.code} · ` : ""}
                             {p.kind === "servicio" ? "Servicio" : "Producto"}
                           </span>
                           {m !== null && m < 0 && <StatusTag status="due">Por debajo del costo</StatusTag>}

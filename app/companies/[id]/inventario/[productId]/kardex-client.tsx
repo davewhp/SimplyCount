@@ -5,7 +5,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { money } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { inRange, rangeLabel } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { purchaseLabel } from "@/lib/compras/calc";
@@ -13,6 +14,7 @@ import { downloadXlsx, fileName } from "@/lib/xlsx";
 import { SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
+import DateFilter, { useDateFilter } from "@/components/date-filter";
 
 type Mov = {
   id: string;
@@ -49,8 +51,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
   const [company, setCompany] = useState("");
   const [canWrite, setCanWrite] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`);
-  const [to, setTo] = useState(today);
+  const { selection, range, setSelection } = useDateFilter({ screen: "kardex", companyId, today, defaultValue: { kind: "preset", key: "anio" } });
 
   useEffect(() => {
     let active = true;
@@ -97,9 +98,9 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
   }, [companyId, productId]);
 
   const base = `/companies/${companyId}`;
-  const before = movs.filter((m) => m.movement_date < from);
+  const before = range.from ? movs.filter((m) => m.movement_date < range.from!) : [];
   const opening = before.length ? before[before.length - 1] : null;
-  const shown = movs.filter((m) => m.movement_date >= from && m.movement_date <= to);
+  const shown = movs.filter((m) => inRange(m.movement_date, range));
   const ins = shown.filter((m) => m.quantity > 0).reduce((s, m) => s + m.quantity, 0);
   const outs = shown.filter((m) => m.quantity < 0).reduce((s, m) => s - m.quantity, 0);
   const detail = (m: Mov) => {
@@ -115,6 +116,8 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
       {
         name: "Kardex",
         rows: [
+          [`Kardex · ${product.name}${product.code ? ` (${product.code})` : ""} · ${rangeLabel(range)}`],
+          [],
           ["Fecha", "Movimiento", "Detalle", "Entra", "Sale", "Costo unitario", "Valor del movimiento", "Queda", "Valor"],
           ...(opening ? [["", "Saldo anterior", "", "", "", "", "", opening.balance_qty, opening.balance_value]] : []),
           ...shown.map((m) => [
@@ -129,6 +132,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
             m.balance_value,
           ]),
         ],
+        boldRows: [0, 2],
       },
     ]);
   }
@@ -150,7 +154,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl">Kardex · {product?.name ?? ""}</h1>
           <p className="text-sm text-gray-600">
-            {product?.code ? `${product.code} · ` : ""}
+            {product?.code ? `Código ${product.code} · ` : ""}
             {product?.unit}
             {product?.min ? ` · mínimo ${product.min.toLocaleString("es-CO")}` : ""} · método de costo promedio ponderado
           </p>
@@ -190,26 +194,26 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
         valor de la compra) ÷ (unidades que tenías + unidades compradas). Cada venta sale a ese costo y la app registra el costo de ventas sola.
       </p>
 
+      <DateFilter
+        value={selection}
+        onChange={setSelection}
+        today={today}
+        presets={["todo", "mes", "mes-anterior", "anio"]}
+        summary={plural(shown.length, "movimiento", "movimientos")}
+        label="Fechas de los movimientos"
+      />
       <section className="sc-card">
         <div className="sc-toolbar">
           <h2 className="sc-h2 flex-1">
             Movimientos
             <InfoTip>En el orden en que se registraron. Entradas: compras, inventario inicial y anulaciones de ventas. Salidas: ventas y faltantes.</InfoTip>
           </h2>
-          <label className="sc-form-field">
-            Desde
-            <input className="sc-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </label>
-          <label className="sc-form-field">
-            Hasta
-            <input className="sc-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </label>
         </div>
         <div className="sc-table-box mt-3">
           <table className="w-full text-sm">
             <thead>
               <tr>
-                <th className="text-left">Fecha</th>
+                <th className="text-center">Fecha</th>
                 <th className="text-left">Movimiento</th>
                 <th className="text-right">Entra</th>
                 <th className="text-right">Sale</th>
@@ -221,7 +225,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
             <tbody>
               {opening && (
                 <tr>
-                  <td>{shortDate(from)}</td>
+                  <td className="text-center">{range.from ? shortDate(range.from) : ""}</td>
                   <td>Saldo anterior</td>
                   <td />
                   <td />
@@ -234,7 +238,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
                 const d = detail(m);
                 return (
                   <tr key={m.id}>
-                    <td>{shortDate(m.movement_date)}</td>
+                    <td className="text-center">{shortDate(m.movement_date)}</td>
                     <td>
                       {KIND[m.kind] ?? m.kind}
                       <span className="sc-cell-sub">
