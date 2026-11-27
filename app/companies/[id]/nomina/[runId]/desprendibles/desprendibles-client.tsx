@@ -8,6 +8,7 @@ import { OVERTIME_TYPES } from "@/lib/payroll/calc";
 import { formatDate, formatPeriod } from "@/lib/payroll/dates";
 import { itemToBreakdown } from "@/components/payroll-ui";
 import { docText } from "@/components/ventas-ui";
+import { PrintButton } from "@/components/descargas";
 
 type Item = Record<string, unknown> & { id: string; employee_name: string; doc_type: string; doc_number: string };
 type Run = { period_start: string; period_end: string; payment_date: string; status: string };
@@ -54,9 +55,16 @@ export default function DesprendiblesClient({ companyId, runId }: { companyId: s
             <Link href={`/companies/${companyId}/nomina/${runId}`} className="sc-btn">
               Volver a la liquidación
             </Link>
-            <button type="button" className="sc-btn-primary" onClick={() => window.print()}>
+            <PrintButton
+              companyId={companyId}
+              module="nomina"
+              title={run ? `Desprendibles de nómina · ${formatPeriod(run.period_start, run.period_end)}` : "Desprendibles de nómina"}
+              detail={`${items.length} ${items.length === 1 ? "empleado" : "empleados"}`}
+              className="sc-btn-primary"
+              disabled={!run}
+            >
               Imprimir o guardar PDF
-            </button>
+            </PrintButton>
           </div>
         </header>
         {error && <p className="text-red-700">{error}</p>}

@@ -8,7 +8,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import { DateChip, PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
@@ -25,7 +26,6 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
   const [recon, setRecon] = useState<{ kardex: number; ledger: number } | null>(null);
   const [monthCost, setMonthCost] = useState(0);
   const [monthSales, setMonthSales] = useState(0);
-  const [company, setCompany] = useState("");
   const [canWrite, setCanWrite] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
@@ -37,13 +37,12 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [prod, other, rec, cost, mem, comp] = await Promise.all([
+      const [prod, other, rec, cost, mem] = await Promise.all([
         supabase.from("products").select("id, name, code, unit, price, min_stock, inventory_items(quantity, value, avg_cost)").eq("company_id", companyId).eq("track_stock", true).eq("is_active", true).order("name"),
         supabase.from("products").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("kind", "producto").eq("track_stock", false).eq("is_active", true),
         supabase.rpc("inventory_reconciliation", { p_company_id: companyId }),
         supabase.from("sales_invoices").select("cost_total, sales_invoice_lines(base, products(track_stock))").eq("company_id", companyId).eq("status", "posted").gte("issue_date", `${month}-01`).lte("issue_date", today),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
-        supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
       ]);
       if (!active) return;
       if (prod.error) {
@@ -72,7 +71,6 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
       const inv = (cost.data as { cost_total: number; sales_invoice_lines: { base: number; products: { track_stock: boolean } | null }[] }[] | null) ?? [];
       setMonthCost(inv.reduce((s, i) => s + Number(i.cost_total), 0));
       setMonthSales(inv.reduce((s, i) => s + i.sales_invoice_lines.filter((l) => l.products?.track_stock).reduce((t, l) => t + Number(l.base), 0), 0));
-      setCompany((comp.data?.name as string | undefined) ?? "");
       const role = mem.data?.role as string | undefined;
       setCanWrite(role === "owner" || role === "accountant");
       setLoaded(true);
@@ -90,8 +88,13 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
   const margin = monthSales > 0 ? ((monthSales - monthCost) / monthSales) * 100 : null;
   const diff = recon ? Math.round((recon.ledger - recon.kardex) * 100) / 100 : 0;
 
-  function exportar() {
-    downloadXlsx(fileName("Inventario", company, today), [
+  function exportar(): ExcelSpec {
+    return {
+      module: "inventario",
+      title: "Inventario",
+      range: `al ${shortDate(today)}`,
+      meta: { productos: items.length },
+      sheets: [
       {
         name: "Existencias",
         rows: [
@@ -99,9 +102,10 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
           ...items.map((i) => [i.code ?? "", i.name, i.unit, i.qty, i.min, Math.round(i.avg * 100) / 100, i.value, i.price, i.min > 0 && i.qty <= i.min ? "Stock bajo" : "Al día"]),
           ["", "Total", "", "", "", "", total, "", ""],
         ],
-        boldRows: [0, items.length + 1],
+        bold: [items.length + 1],
       },
-    ]);
+      ],
+    };
   }
 
   return (
@@ -187,10 +191,7 @@ export default function InventarioClient({ companyId }: { companyId: string }) {
                 </svg>
                 <input className="sc-input" placeholder="Buscar producto o código" aria-label="Buscar producto o código" value={query} onChange={(e) => setQuery(e.target.value)} />
               </span>
-              <button type="button" className="sc-btn" onClick={exportar} disabled={!items.length}>
-                <Icon name="down" size={18} />
-                Exportar a Excel
-              </button>
+              <ExportButton companyId={companyId} build={exportar} disabled={!items.length} />
             </div>
             <div className="sc-card sc-table-box p-0">
               <table className="w-full text-sm">

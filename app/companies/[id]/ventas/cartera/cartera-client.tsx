@@ -7,7 +7,8 @@ import { money, plural } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
 import { AGING_RAMP, RankedBars } from "@/components/charts";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import { EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
 import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { Icon } from "@/components/icons";
@@ -180,20 +181,23 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
       href: historic ? `${base}/facturas/${i.id}` : `${base}/cobros/nuevo?cliente=${i.tercero_id}&factura=${i.id}`,
       action: historic ? "Ver factura" : "Cobrar",
     }));
-  function exportar() {
+  function exportar(): ExcelSpec {
     const all = [...byClient.entries()].map(([id, b]) => ({ id, b, total: b.reduce((s, v) => s + v, 0), t: terceros[id] })).sort((a, b) => b.total - a.total);
     const imp = (id: string) => impairmentByClient[id] ?? 0;
-    downloadXlsx(fileName("Cartera", "al", cutoff), [
+    return {
+      module: "ventas",
+      title: "Cartera por edades",
+      range: `con corte al ${shortDate(cutoff)}`,
+      meta: { corte: cutoff, clientes: all.length },
+      sheets: [
       {
         name: "Por cliente",
         rows: [
-          [`Cartera por edades con corte al ${shortDate(cutoff)}`],
-          [],
           ["Cliente", "Documento", ...AGING_BUCKETS, "Total", ...(historic ? [] : ["Deterioro"])],
           ...all.map((r) => [r.t?.name ?? "", r.t?.doc_number ?? "", ...r.b, r.total, ...(historic ? [] : [imp(r.id)])]),
           ["Total", "", ...buckets, total, ...(historic ? [] : [all.reduce((s, r) => s + imp(r.id), 0)])],
         ],
-        boldRows: [0, 2, all.length + 3],
+        bold: [all.length + 1],
       },
       {
         name: "Facturas",
@@ -202,7 +206,8 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
           ...[...open].sort((a, b) => a.due_date.localeCompare(b.due_date)).map((i) => [i.number, terceros[i.tercero_id]?.name ?? "", i.issue_date, i.due_date, Math.max(0, daysBetween(i.due_date, cutoff)), i.balance]),
         ],
       },
-    ]);
+      ],
+    };
   }
   const pct = (v: number) => (total ? `${((v / total) * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 })} % de la cartera` : "—");
 
@@ -213,10 +218,7 @@ export default function CarteraClient({ companyId }: { companyId: string }) {
         subtitle="Lo que tus clientes te deben, según los días que lleva vencida cada factura."
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded || open.length === 0}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
+            <ExportButton companyId={companyId} build={exportar} disabled={!loaded || open.length === 0} />
             <Link href={`${base}/cartera/deterioro`} className="sc-btn">
               <Icon name="pie" size={18} />
               Deterioro de cartera

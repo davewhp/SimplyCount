@@ -10,6 +10,7 @@ import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, agingBucket, daysBetween, receiptLabel, shortDate } from "@/lib/ventas/calc";
 import { METHOD_LABEL, docText, formatNit } from "@/components/ventas-ui";
 import { Icon } from "@/components/icons";
+import { PrintButton } from "@/components/descargas";
 import CastigoDialog from "../../castigo-dialog";
 import type { Tercero } from "../../../terceros/terceros-client";
 
@@ -113,9 +114,16 @@ export default function EstadoCuentaClient({ companyId, terceroId }: { companyId
           <Link href={`/companies/${companyId}/ventas/cobros/nuevo?cliente=${terceroId}`} className="sc-btn">
             Registrar cobro
           </Link>
-          <button type="button" className="sc-btn-primary" onClick={() => window.print()}>
+          <PrintButton
+            companyId={companyId}
+            module="ventas"
+            title={`Estado de cuenta de ${tercero?.name ?? "cliente"}`}
+            detail={`al ${shortDate(today)}`}
+            className="sc-btn-primary"
+            disabled={!tercero}
+          >
             Imprimir o guardar PDF
-          </button>
+          </PrintButton>
         </span>
       </div>
       {status && <p className="sc-alert sc-noprint">{status}</p>}

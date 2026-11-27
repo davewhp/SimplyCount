@@ -9,7 +9,8 @@ import { inRange, rangeLabel } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { PURCHASE_STATE, purchaseLabel, purchaseState, type PurchaseState } from "@/lib/compras/calc";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import EmptyState from "@/components/empty-state";
 import { Icon } from "@/components/icons";
 import DateFilter, { useDateFilter } from "@/components/date-filter";
@@ -28,7 +29,6 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
   const today = todayBogota();
   const [rows, setRows] = useState<PurchaseRow[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
-  const [company, setCompany] = useState("");
   const [canWrite, setCanWrite] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("todas");
@@ -41,11 +41,10 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [inv, ter, mem, comp] = await Promise.all([
+      const [inv, ter, mem] = await Promise.all([
         supabase.from("purchase_invoices").select(PURCHASE_COLUMNS).eq("company_id", companyId).order("issue_date", { ascending: false }).order("number", { ascending: false }),
         supabase.from("terceros").select("id, name").eq("company_id", companyId),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
-        supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
       ]);
       if (!active) return;
       if (inv.error) {
@@ -54,7 +53,6 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
       }
       setRows(((inv.data as Record<string, unknown>[]) ?? []).map(toPurchase));
       setNames(Object.fromEntries(((ter.data as { id: string; name: string }[]) ?? []).map((t) => [t.id, t.name])));
-      setCompany((comp.data?.name as string | undefined) ?? "");
       const role = mem.data?.role as string | undefined;
       setCanWrite(role === "owner" || role === "accountant");
       setLoaded(true);
@@ -78,13 +76,16 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
   const totals = visible.reduce((a, r) => ({ total: a.total + r.total, saldo: a.saldo + (r.status === "posted" ? r.net_total - r.paid : 0) }), { total: 0, saldo: 0 });
   const base = `/companies/${companyId}/compras`;
 
-  function exportar() {
-    downloadXlsx(fileName("Facturas de proveedor", company, today), [
+  function exportar(): ExcelSpec {
+    return {
+      module: "compras",
+      title: "Facturas de proveedor",
+      range: rangeLabel(range),
+      meta: { desde: range.from, hasta: range.to, facturas: visible.length },
+      sheets: [
       {
         name: "Facturas",
         rows: [
-          [`Facturas de proveedor · ${rangeLabel(range)}`],
-          [],
           ["Número", "Factura del proveedor", "Proveedor", "Fecha", "Vence", "Subtotal", "IVA", "Total", "Retenciones", "A pagar", "Pagado", "Saldo", "Estado"],
           ...visible.map((r) => [
             purchaseLabel(r.number),
@@ -102,9 +103,9 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
             PURCHASE_STATE[purchaseState(r, today)].label,
           ]),
         ],
-        boldRows: [0, 2],
       },
-    ]);
+      ],
+    };
   }
 
   return (
@@ -115,10 +116,7 @@ export default function FacturasCompraClient({ companyId }: { companyId: string 
           <p className="text-sm text-gray-600">Todo lo que te han facturado tus proveedores: mercancía, servicios y gastos.</p>
         </div>
         <span className="flex flex-wrap gap-2">
-          <button type="button" className="sc-btn" onClick={exportar} disabled={!visible.length}>
-            <Icon name="down" size={18} />
-            Exportar a Excel
-          </button>
+          <ExportButton companyId={companyId} build={exportar} disabled={!visible.length} />
           {canWrite && (
             <Link href={`${base}/facturas/nueva`} className="sc-btn-primary">
               <Icon name="plus" size={18} stroke={2} />

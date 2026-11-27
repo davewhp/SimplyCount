@@ -7,7 +7,8 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { addDays, shortDate } from "@/lib/ventas/calc";
 import { closing, debitClass, LEVELS, missingNames, natural, opening, rollup, type Node, type TbRow } from "@/lib/reports";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton, PrintButton } from "@/components/descargas";
 import { rangeLabel } from "@/lib/periodos";
 import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { PanelHead } from "@/components/panel";
@@ -93,26 +94,33 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
     return { start, rows, end: bal, d: rows.reduce((s, l) => s + l.debit, 0), c: rows.reduce((s, l) => s + l.credit, 0) };
   }, [selected, ledger, from, to]);
 
-  function exportar() {
-    const head = (title: string) => [[title], [`${company.name} · NIT ${company.nit}`], [rangeLabel({ from: from || null, to })], []];
+  function exportar(): ExcelSpec {
+    const periodo = rangeLabel({ from: from || null, to });
     const tb = [
-      ...head("Balance de prueba"),
-      ["Código", "Cuenta", "Nivel", "Saldo anterior", "Débitos", "Créditos", "Saldo final"],
-      ...visible.map((n) => [n.code, n.name, LEVELS.find((l) => l.len === n.level)?.label ?? "", opening(n), n.d, n.c, closing(n)]),
-      ["", "Totales", "", "", totalD, totalC, balanced ? "Cuadra" : "No cuadra"],
+      ["Cuenta", "Código", "Nivel", "Saldo anterior", "Débitos", "Créditos", "Saldo final"],
+      ...visible.map((n) => [n.name, n.code, LEVELS.find((l) => l.len === n.level)?.label ?? "", opening(n), n.d, n.c, closing(n)]),
+      ["Totales", "", "", "", totalD, totalC, balanced ? "Cuadra" : "No cuadra"],
     ];
-    const sheets = [{ name: "Balance de prueba", rows: tb, freeze: 5, boldRows: [0, 4, tb.length - 1, ...visible.map((n, i) => (n.level === 1 ? i + 5 : -1)).filter((i) => i > 0)] }];
+    const sheets: ExcelSpec["sheets"] = [
+      { name: "Balance de prueba", rows: tb, bold: [tb.length - 1, ...visible.map((n, i) => (n.level === 1 ? i + 1 : -1)).filter((i) => i > 0)] },
+    ];
     if (selected && book) {
       const lm = [
-        ...head(`Libro mayor · ${selected.name} (${selected.code})`),
         ["Fecha", "Descripción", "Débito", "Crédito", "Saldo"],
         ["", "Saldo anterior", "", "", book.start],
         ...book.rows.map((l) => [l.entry_date, l.description, l.debit || "", l.credit || "", l.balance]),
         ["", "Totales y saldo final", book.d, book.c, book.end],
       ];
-      sheets.push({ name: "Libro mayor", rows: lm, freeze: 5, boldRows: [0, 4, lm.length - 1] });
+      sheets.push({ name: "Libro mayor", title: `Libro mayor · ${selected.name} (${selected.code}) · ${periodo}`, rows: lm, bold: [lm.length - 1] });
     }
-    downloadXlsx(fileName("Balance de prueba", company.name, to), sheets);
+    return {
+      module: "informes",
+      title: selected && book ? "Balance de prueba y libro mayor" : "Balance de prueba",
+      range: periodo,
+      file: "balance de prueba",
+      meta: { desde: from || null, hasta: to, nivel: level, cuenta: selected?.code ?? null },
+      sheets,
+    };
   }
 
   return (
@@ -122,13 +130,15 @@ export default function ReportsClient({ companyId }: { companyId: string }) {
         subtitle={`${company.name}${company.nit ? ` · NIT ${company.nit}` : ""} · ${from ? `del ${shortDate(from)}` : "desde el inicio"} al ${shortDate(to)}`}
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded || nodes.length === 0}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
-            <button type="button" className="sc-btn" onClick={() => window.print()}>
+            <ExportButton companyId={companyId} build={exportar} disabled={!loaded || nodes.length === 0} />
+            <PrintButton
+              companyId={companyId}
+              module="informes"
+              title={selected ? `Balance de prueba y libro mayor de ${selected.name}` : "Balance de prueba"}
+              detail={rangeLabel({ from: from || null, to })}
+            >
               Imprimir o PDF
-            </button>
+            </PrintButton>
           </>
         }
       />

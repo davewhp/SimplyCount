@@ -5,7 +5,9 @@
 import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
-import { downloadXlsx, fileName, type Cell } from "@/lib/xlsx";
+import type { Cell } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { rangeLabel } from "@/lib/periodos";
 import { useDateFilter, type DateFilterProps } from "@/components/date-filter";
 import {
   fillMonths,
@@ -115,11 +117,10 @@ export function useProfitability(companyId: string, range: { from: string; to: s
 }
 
 // Un solo libro de Excel para las tres pestañas: mes a mes, por producto y por cliente
-export function exportRentabilidad(d: ProfitData) {
+export function exportRentabilidad(d: ProfitData): ExcelSpec {
   const r1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
-  const head = (t: string): Cell[][] => [[t], [`${d.company.name} · NIT ${d.company.nit}`], [`Del ${d.from} al ${d.to}`], []];
+  const periodo = rangeLabel({ from: d.from, to: d.to });
   const mes: Cell[][] = [
-    ...head("Rentabilidad · mes a mes"),
     ["Mes", "Ventas", "Costo de ventas", "Utilidad bruta", "Margen bruto (%)", "Gastos de administración", "Gastos de ventas", "Utilidad operacional", "Otros ingresos", "Otros gastos", "Impuesto de renta", "Utilidad neta", "Margen neto (%)"],
   ];
   const row = (label: string, p: ReturnType<typeof pl>): Cell[] => [
@@ -139,13 +140,19 @@ export function exportRentabilidad(d: ProfitData) {
   ];
   d.months.forEach((m) => mes.push(row(`${monthLong(m.month)} ${m.month.slice(0, 4)}${m.month === d.openMonth ? " (en curso)" : ""}`, pl([m]))));
   mes.push(row("Total", pl(d.months)));
-  const prod: Cell[][] = [...head("Rentabilidad · por producto"), ["Producto", "Código", "Tipo", "Vendidas", "Ventas", "Costo de ventas", "Utilidad bruta", "Margen (%)"]];
+  const prod: Cell[][] = [["Producto", "Código", "Tipo", "Vendidas", "Ventas", "Costo de ventas", "Utilidad bruta", "Margen (%)"]];
   d.products.forEach((p) => prod.push([p.name, p.code ?? "", p.kind === "servicio" ? "Servicio" : "Producto", p.quantity, p.sales, p.cost, p.sales - p.cost, r1(productMargin(p))]));
-  const cli: Cell[][] = [...head("Rentabilidad · por cliente"), ["Cliente", "Facturas", "Ventas", "Costo de ventas", "Utilidad bruta", "Margen (%)", "Por cobrar hoy"]];
+  const cli: Cell[][] = [["Cliente", "Facturas", "Ventas", "Costo de ventas", "Utilidad bruta", "Margen (%)", "Por cobrar hoy"]];
   d.clients.forEach((c) => cli.push([c.name, c.invoices, c.sales, c.cost, c.sales - c.cost, r1(c.sales > 0 ? ((c.sales - c.cost) / c.sales) * 100 : null), c.receivable]));
-  downloadXlsx(fileName("Rentabilidad", d.company.name, d.to), [
-    { name: "Mes a mes", rows: mes, freeze: 5, boldRows: [0, 4, mes.length - 1] },
-    { name: "Por producto", rows: prod, freeze: 5, boldRows: [0, 4] },
-    { name: "Por cliente", rows: cli, freeze: 5, boldRows: [0, 4] },
-  ]);
+  return {
+    module: "rentabilidad",
+    title: "Rentabilidad",
+    range: periodo,
+    meta: { desde: d.from, hasta: d.to },
+    sheets: [
+      { name: "Mes a mes", title: `Rentabilidad mes a mes · ${periodo}`, rows: mes, bold: [mes.length - 1] },
+      { name: "Por producto", title: `Rentabilidad por producto · ${periodo}`, rows: prod },
+      { name: "Por cliente", title: `Rentabilidad por cliente · ${periodo}`, rows: cli },
+    ],
+  };
 }

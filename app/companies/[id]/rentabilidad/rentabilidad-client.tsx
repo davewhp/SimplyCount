@@ -9,11 +9,11 @@ import { breakEven, hundred, insights, millions, monthLong, pct, per100, pl } fr
 import { ChartCard } from "@/components/charts";
 import { PanelHead, SummaryStrip } from "@/components/panel";
 import DateFilter, { type DateFilterProps } from "@/components/date-filter";
-import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import InfoTip from "@/components/info-tip";
 import { StatusTag } from "@/components/ventas-ui";
 import { BreakEvenMeter, HundredBars, InsightList, ProfitColumns } from "@/components/rentabilidad-ui";
+import { ExportButton } from "@/components/descargas";
 import { exportRentabilidad, useProfitFilter, useProfitability, type ProfitData } from "./data";
 
 export default function RentabilidadClient({ companyId }: { companyId: string }) {
@@ -60,10 +60,7 @@ export function RentabilidadView({ companyId, data, error, loading, filter }: { 
         subtitle="Cuánto te queda de lo que vendes y de dónde sale la utilidad."
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={() => exportRentabilidad(data)} disabled={empty || loading}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
+            <ExportButton companyId={companyId} build={() => exportRentabilidad(data)} disabled={empty || loading} />
           </>
         }
       />

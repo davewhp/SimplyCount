@@ -7,7 +7,9 @@ import { money } from "@/lib/format";
 import { todayBogota } from "@/lib/payroll/dates";
 import { addDays, shortDate } from "@/lib/ventas/calc";
 import { closing, incomeStatement, missingNames, rollup, type Node, type TbRow } from "@/lib/reports";
-import { downloadXlsx, fileName, type Cell } from "@/lib/xlsx";
+import type { Cell } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton, PrintButton } from "@/components/descargas";
 import { rangeLabel } from "@/lib/periodos";
 import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { PanelHead, SummaryStrip } from "@/components/panel";
@@ -74,10 +76,9 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
   const pnl = incomeStatement(pnlNodes, detail);
   const net = pnl[pnl.length - 1]?.total ?? 0;
 
-  function exportar() {
-    const head = (t: string, p: string): Cell[][] => [[t], [`${company.name} · NIT ${company.nit}`], [p], []];
-    const esf: Cell[][] = [...head("Estado de situación financiera", `Al ${at}`), ["Código", "Cuenta", "Valor"]];
-    const bold = [0, 4];
+  function exportar(): ExcelSpec {
+    const esf: Cell[][] = [["Código", "Cuenta", "Valor"]];
+    const bold: number[] = [];
     for (const s of SECTIONS) {
       esf.push([s.cls, s.label.toUpperCase(), ""]);
       bold.push(esf.length - 1);
@@ -88,8 +89,8 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
     }
     esf.push(["", "Total pasivo y patrimonio", totals["2"] + totals["3"]]);
     bold.push(esf.length - 1);
-    const er: Cell[][] = [...head("Estado de resultados", rangeLabel({ from: from || null, to })), ["Código", "Concepto", "Valor"]];
-    const boldEr = [0, 4];
+    const er: Cell[][] = [["Código", "Concepto", "Valor"]];
+    const boldEr: number[] = [];
     for (const b of pnl) {
       for (const l of b.lines) {
         er.push(["", l.line.sign > 0 ? l.line.label : `Menos: ${l.line.label.toLowerCase()}`, l.amount]);
@@ -99,10 +100,17 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
       er.push(["", b.label, b.total]);
       boldEr.push(er.length - 1);
     }
-    downloadXlsx(fileName("Estados financieros", company.name, to), [
-      { name: "Situación financiera", rows: esf, freeze: 5, boldRows: bold },
-      { name: "Estado de resultados", rows: er, freeze: 5, boldRows: boldEr },
-    ]);
+    const periodo = rangeLabel({ from: from || null, to });
+    return {
+      module: "informes",
+      title: "Estados financieros",
+      range: periodo,
+      meta: { desde: from || null, hasta: to },
+      sheets: [
+        { name: "Situación financiera", title: `Estado de situación financiera · al ${shortDate(at)}`, rows: esf, bold },
+        { name: "Estado de resultados", title: `Estado de resultados · ${periodo}`, rows: er, bold: boldEr },
+      ],
+    };
   }
 
   return (
@@ -112,13 +120,10 @@ export default function EstadosClient({ companyId }: { companyId: string }) {
         subtitle={`${company.name}${company.nit ? ` · NIT ${company.nit}` : ""} · solo cuentan los asientos contabilizados`}
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
-            <button type="button" className="sc-btn" onClick={() => window.print()}>
+            <ExportButton companyId={companyId} build={exportar} disabled={!loaded} />
+            <PrintButton companyId={companyId} module="informes" title="Estados financieros" detail={rangeLabel({ from: from || null, to })}>
               Imprimir o PDF
-            </button>
+            </PrintButton>
           </>
         }
       />

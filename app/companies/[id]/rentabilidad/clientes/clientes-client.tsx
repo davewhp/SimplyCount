@@ -8,10 +8,10 @@ import { money } from "@/lib/format";
 import { millions, pct, type ClientRow } from "@/lib/rentabilidad";
 import { RankedBars } from "@/components/charts";
 import { PanelHead, SummaryStrip } from "@/components/panel";
-import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import { MarginBar } from "@/components/rentabilidad-ui";
 import DateFilter, { type DateFilterProps } from "@/components/date-filter";
+import { ExportButton } from "@/components/descargas";
 import { exportRentabilidad, useProfitFilter, useProfitability, type ProfitData } from "../data";
 
 const gp = (c: ClientRow) => c.sales - c.cost;
@@ -54,10 +54,7 @@ export function ClientesView({ companyId, data, error, loading, filter }: { comp
         subtitle="Qué clientes te dejan más utilidad y cuánto te deben."
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={() => exportRentabilidad(data)} disabled={loading || data.months.length === 0}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
+            <ExportButton companyId={companyId} build={() => exportRentabilidad(data)} disabled={loading || data.months.length === 0} />
           </>
         }
       />

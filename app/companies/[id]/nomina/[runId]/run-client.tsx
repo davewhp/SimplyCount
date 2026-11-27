@@ -17,6 +17,7 @@ import {
 } from "@/lib/payroll/bank-files";
 import InfoTip from "@/components/info-tip";
 import { SummaryStrip } from "@/components/panel";
+import { downloadPlainFile } from "@/lib/descargas";
 import { Breakdown, RUN_STATUS, itemToBreakdown } from "@/components/payroll-ui";
 
 type Run = {
@@ -58,18 +59,6 @@ type Settings = {
 };
 
 const MONTHS = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-
-function download(content: string, name: string, type: string) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
 
 export default function RunClient({ companyId, runId }: { companyId: string; runId: string }) {
   const router = useRouter();
@@ -190,7 +179,7 @@ export default function RunClient({ companyId, runId }: { companyId: string; run
     return digits + (dv?.replace(/\D/g, "") || String(nitCheckDigit(digits)));
   }
 
-  function handleFile() {
+  async function handleFile() {
     setError(null);
     setFileResult(null);
     try {
@@ -210,7 +199,18 @@ export default function RunClient({ companyId, runId }: { companyId: string; run
           },
           paymentLines(),
         );
-        download(res.content, pabFileName(payerNit(), new Date()), "text/plain");
+        // El banco exige el formato exacto: sin leyenda adentro, pero queda en la bitácora con su código
+        const saved = await downloadPlainFile(
+          companyId,
+          {
+            module: "nomina",
+            title: "Archivo plano de nómina para Bancolombia (PAB)",
+            detail: `${run ? formatPeriod(run.period_start, run.period_end) : "Nómina"} · ${res.included.length} ${res.included.length === 1 ? "pago" : "pagos"} · ${money(res.total)}`,
+            meta: { nomina: runId, aplicacion: applyDate },
+          },
+          { name: pabFileName(payerNit(), new Date()), content: res.content, type: "text/plain" },
+        );
+        if (saved.error) throw new Error(saved.error);
         setFileResult({ count: res.included.length, total: res.total, excluded: res.excluded });
         const account = payerAccount.replace(/\D/g, "");
         if (canWrite && (account !== settings?.payer_account_number || payerType !== settings?.payer_account_type)) {
@@ -225,7 +225,17 @@ export default function RunClient({ companyId, runId }: { companyId: string; run
       } else {
         const res = generateGenericCsv(paymentLines());
         if (res.included.length === 0) throw new Error("No hay pagos válidos para el archivo");
-        download(res.content, `pagos-nomina-${run?.period_end}.csv`, "text/csv;charset=utf-8");
+        const saved = await downloadPlainFile(
+          companyId,
+          {
+            module: "nomina",
+            title: "Archivo de pagos de nómina (CSV)",
+            detail: `${run ? formatPeriod(run.period_start, run.period_end) : "Nómina"} · ${res.included.length} ${res.included.length === 1 ? "pago" : "pagos"} · ${money(res.total)}`,
+            meta: { nomina: runId },
+          },
+          { name: `pagos-nomina-${run?.period_end}-descargado-${todayBogota()}.csv`, content: res.content, type: "text/csv;charset=utf-8" },
+        );
+        if (saved.error) throw new Error(saved.error);
         setFileResult({ count: res.included.length, total: res.total, excluded: res.excluded });
       }
     } catch (e) {

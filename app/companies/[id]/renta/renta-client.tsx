@@ -15,6 +15,7 @@ import { usePersonal, yearOptions, type RentaInputs } from "@/lib/personal/use-p
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { joinEs, missingMessage } from "@/lib/tax/params";
 import { useTaxTable } from "@/lib/tax/use-tax-table";
+import { PrintButton } from "@/components/descargas";
 
 const STATUS_LABEL: Record<TopeRow["status"], string> = {
   supera: "Supera el tope",
@@ -239,9 +240,11 @@ export default function RentaClient({ companyId }: { companyId: string }) {
                   <h3 id="dd-t">Tus datos de {year}</h3>
                   <p>Para llevarle a tu contador o tenerlos a mano al declarar.</p>
                 </div>
-                <button type="button" className="sc-btn sc-btn-sm sc-noprint" onClick={() => window.print()}>
-                  Imprimir
-                </button>
+                <span className="sc-noprint">
+                  <PrintButton companyId={companyId} module="renta" title={`Mi renta · datos de ${year}`} className="sc-btn sc-btn-sm">
+                    Imprimir
+                  </PrintButton>
+                </span>
               </div>
 
               <h4>Ingresos</h4>

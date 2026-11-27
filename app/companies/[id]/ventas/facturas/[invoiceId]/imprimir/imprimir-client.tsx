@@ -5,6 +5,8 @@ import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { VatCode } from "@/lib/ventas/calc";
 import InvoiceDocument, { type InvoiceDoc } from "../invoice-document";
+import { PrintButton } from "@/components/descargas";
+import { money } from "@/lib/format";
 
 export default function ImprimirClient({ companyId, invoiceId }: { companyId: string; invoiceId: string }) {
   const [doc, setDoc] = useState<InvoiceDoc | null>(null);
@@ -52,9 +54,18 @@ export default function ImprimirClient({ companyId, invoiceId }: { companyId: st
         <Link href={`/companies/${companyId}/ventas/facturas/${invoiceId}`} className="sc-crumb">
           ‹ Volver a la factura
         </Link>
-        <button type="button" className="sc-btn-primary ml-auto" onClick={() => window.print()} disabled={!doc}>
-          Imprimir o guardar PDF
-        </button>
+        <span className="ml-auto">
+          <PrintButton
+            companyId={companyId}
+            module="ventas"
+            title={doc ? `Factura ${doc.number}` : "Factura"}
+            detail={doc ? [doc.customer?.name, money(doc.total)].filter(Boolean).join(" · ") : null}
+            className="sc-btn-primary"
+            disabled={!doc}
+          >
+            Imprimir o guardar PDF
+          </PrintButton>
+        </span>
       </div>
       {error && <p className="text-red-700">{error}</p>}
       {doc ? <InvoiceDocument doc={doc} /> : !error && <p className="text-gray-600">Cargando…</p>}

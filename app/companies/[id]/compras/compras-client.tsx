@@ -9,7 +9,8 @@ import { todayBogota } from "@/lib/payroll/dates";
 import { AGING_BUCKETS, AGING_SHORT, agingBucket, daysBetween, shortDate } from "@/lib/ventas/calc";
 import { AGING_RAMP, RankedBars } from "@/components/charts";
 import { purchaseLabel, purchaseState } from "@/lib/compras/calc";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import { DateChip, EventsCard, PanelHead, SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
@@ -21,7 +22,6 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
   const [rows, setRows] = useState<PurchaseRow[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [paidMonth, setPaidMonth] = useState({ amount: 0, count: 0 });
-  const [company, setCompany] = useState("");
   const [canWrite, setCanWrite] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,12 +31,11 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [inv, ter, pay, mem, comp] = await Promise.all([
+      const [inv, ter, pay, mem] = await Promise.all([
         supabase.from("purchase_invoices").select(PURCHASE_COLUMNS).eq("company_id", companyId).order("issue_date", { ascending: false }).order("number", { ascending: false }),
         supabase.from("terceros").select("id, name").eq("company_id", companyId),
         supabase.from("supplier_payments").select("amount").eq("company_id", companyId).eq("status", "posted").gte("payment_date", `${month}-01`).lte("payment_date", today),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
-        supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
       ]);
       if (!active) return;
       if (inv.error) {
@@ -47,7 +46,6 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
       setNames(Object.fromEntries(((ter.data as { id: string; name: string }[]) ?? []).map((t) => [t.id, t.name])));
       const p = (pay.data as { amount: number }[]) ?? [];
       setPaidMonth({ amount: p.reduce((s, x) => s + Number(x.amount), 0), count: p.length });
-      setCompany((comp.data?.name as string | undefined) ?? "");
       const role = mem.data?.role as string | undefined;
       setCanWrite(role === "owner" || role === "accountant");
       setLoaded(true);
@@ -91,25 +89,30 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
       };
     });
 
-  function exportar() {
-    downloadXlsx(fileName("Cuentas por pagar", company, today), [
-      {
-        name: "Por pagar",
-        rows: [
-          ["Proveedor", ...AGING_SHORT, "Total"],
-          ...suppliers.map((s) => [names[s.id] ?? "", ...s.b, s.total]),
-          ["Total", ...buckets, total],
-        ],
-        boldRows: [0, suppliers.length + 1],
-      },
-      {
-        name: "Facturas abiertas",
-        rows: [
-          ["Factura", "Factura del proveedor", "Proveedor", "Fecha", "Vence", "Total", "Pagado", "Saldo", "Días vencida"],
-          ...open.map((r) => [purchaseLabel(r.number), r.supplier_number, names[r.tercero_id] ?? "", r.issue_date, r.due_date, r.net_total, r.paid, r.net_total - r.paid, Math.max(0, daysBetween(r.due_date, today))]),
-        ],
-      },
-    ]);
+  function exportar(): ExcelSpec {
+    return {
+      module: "compras",
+      title: "Cuentas por pagar",
+      range: `al ${shortDate(today)}`,
+      sheets: [
+        {
+          name: "Por pagar",
+          rows: [
+            ["Proveedor", ...AGING_SHORT, "Total"],
+            ...suppliers.map((s) => [names[s.id] ?? "", ...s.b, s.total]),
+            ["Total", ...buckets, total],
+          ],
+          bold: [suppliers.length + 1],
+        },
+        {
+          name: "Facturas abiertas",
+          rows: [
+            ["Factura", "Factura del proveedor", "Proveedor", "Fecha", "Vence", "Total", "Pagado", "Saldo", "Días vencida"],
+            ...open.map((r) => [purchaseLabel(r.number), r.supplier_number, names[r.tercero_id] ?? "", r.issue_date, r.due_date, r.net_total, r.paid, r.net_total - r.paid, Math.max(0, daysBetween(r.due_date, today))]),
+          ],
+        },
+      ],
+    };
   }
 
   return (
@@ -169,10 +172,7 @@ export default function ComprasClient({ companyId }: { companyId: string }) {
                     <p>Días desde que venció cada factura de proveedor</p>
                   </div>
                   {suppliers.length > 0 && (
-                    <button type="button" className="sc-btn sc-btn-sm" onClick={exportar}>
-                      <Icon name="down" size={16} />
-                      Exportar a Excel
-                    </button>
+                    <ExportButton companyId={companyId} build={exportar} small />
                   )}
                 </header>
                 {suppliers.length === 0 ? (

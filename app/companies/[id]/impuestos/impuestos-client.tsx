@@ -11,11 +11,11 @@ import DateFilter, { useDateFilter } from "@/components/date-filter";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { monthPeriod, vatPeriods } from "@/lib/compras/calc";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import { shortDay, standardDue } from "@/lib/tax/calendar";
 import { CODE_LABEL, lastDigit, obligations, type PersonType, type TaxProfile, type VatPeriod } from "@/lib/tax/profile";
 import { PanelHead, SummaryStrip } from "@/components/panel";
-import { Icon } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
 import Dialog from "@/components/dialog";
 import { StatusTag } from "@/components/ventas-ui";
@@ -40,7 +40,6 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
   const [settings, setSettings] = useState<Settings>({ vat_responsible: true, vat_period: "cuatrimestral", withholding_agent: true, large_taxpayer: false });
   const [profile, setProfile] = useState<TaxProfile | null>(null);
   const [nit, setNit] = useState("");
-  const [company, setCompany] = useState("");
   const [periods, setPeriods] = useState<Period[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [treasury, setTreasury] = useState<{ id: string; name: string; kind: string }[]>([]);
@@ -89,7 +88,6 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
       const res = await Promise.all(asks.map((a) => supabase.rpc("tax_summary", { p_company_id: companyId, p_tax: a.tax, p_from: a.from, p_to: a.to })));
       if (!active) return;
       setSettings(s);
-      setCompany((comp.data?.name as string | undefined) ?? "");
       setNit((comp.data?.nit as string | undefined) ?? "");
       setProfile(
         comp.data?.tax_profile_completed_at
@@ -176,13 +174,19 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
     setReload((n) => n + 1);
   }
 
-  function exportar() {
-    downloadXlsx(fileName("Impuestos", company, rangeLabel(range)), [
+  function exportar(): ExcelSpec {
+    return {
+      module: "impuestos",
+      title: "Impuestos",
+      range: rangeLabel(range),
+      meta: { desde: range.from, hasta: range.to },
+      sheets: [
       { name: "IVA", rows: [["Periodo", "Desde", "Hasta", "Generado", "Descontable", "Retenido", "A pagar", "Estado"], ...iva.map((p) => [p.label, p.from, p.to, ...["generado", "descontable", "retenido"].map((c) => p.lines.find((l) => l.code === c)?.amount ?? 0), p.total, state(p).text])] },
       { name: "Retención en la fuente", rows: [["Mes", "Concepto", "Cuenta", "Valor"], ...ret.flatMap((p) => p.lines.map((l) => [p.label, l.label, l.code, l.amount])), ...ret.map((p) => [p.label, "Total a pagar", "", p.total])] },
       { name: "ReteICA", rows: [["Mes", "Valor", "Estado"], ...ica.map((p) => [p.label, p.total, state(p).text])] },
       { name: "Pagos", rows: [["Impuesto", "Periodo", "Pagado el", "Cuenta", "Valor", "Estado"], ...shownPayments.map((p) => [TAX_LABEL[p.tax], `${p.period_start} a ${p.period_end}`, p.payment_date, p.treasury_accounts?.name ?? "", p.amount, p.status === "voided" ? "Anulado" : "Registrado"])] },
-    ]);
+      ],
+    };
   }
 
   const row = (p: Period) => {
@@ -247,10 +251,7 @@ export default function ImpuestosClient({ companyId }: { companyId: string }) {
         subtitle="Cuánto le debes a la DIAN por IVA y retenciones, calculado con tus propios documentos."
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={exportar} disabled={!loaded}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
+            <ExportButton companyId={companyId} build={exportar} disabled={!loaded} />
           </>
         }
       />

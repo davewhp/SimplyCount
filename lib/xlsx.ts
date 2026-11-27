@@ -2,7 +2,18 @@
 // y miles con separador. Se arma en el navegador y se descarga.
 export type Cell = string | number | null | undefined;
 // freeze: filas fijas arriba (por defecto 1, la fila de títulos de columna; con encabezado de informe, la fila de títulos)
-export type Sheet = { name: string; rows: Cell[][]; widths?: number[]; boldRows?: number[]; freeze?: number };
+// headRows: títulos de columna (negrilla sobre crema). legendRows: la leyenda de la descarga (ámbar sobre crema, a lo
+// ancho de la tabla). span: cuántas columnas tiene la tabla, para pintar esas filas completas.
+export type Sheet = {
+  name: string;
+  rows: Cell[][];
+  widths?: number[];
+  boldRows?: number[];
+  headRows?: number[];
+  legendRows?: number[];
+  span?: number;
+  freeze?: number;
+};
 
 const enc = new TextEncoder();
 
@@ -92,19 +103,33 @@ function colName(i: number): string {
   return s;
 }
 
+// Estilos (índices de cellXfs en styles.xml)
+const S = { text: 0, bold: 1, int: 2, intBold: 3, dec: 4, decBold: 5, legend: 6, head: 7, headInt: 8, headDec: 9 };
+
 function sheetXml(sh: Sheet): string {
   const bold = new Set(sh.boldRows ?? [0]);
+  const head = new Set(sh.headRows ?? []);
+  const legend = new Set(sh.legendRows ?? []);
+  const span = Math.max(1, sh.span ?? 1);
   const rows = sh.rows
     .map((row, r) => {
-      const cells = row
+      // Las filas de leyenda y de títulos se pintan a lo ancho de la tabla
+      const width = legend.has(r) || head.has(r) ? Math.max(row.length, span) : row.length;
+      const cells = Array.from({ length: width }, (_, c) => row[c])
         .map((v, c) => {
-          if (v === null || v === undefined || v === "") return "";
           const ref = `${colName(c)}${r + 1}`;
+          if (v === null || v === undefined || v === "") {
+            if (legend.has(r)) return `<c r="${ref}" s="${S.legend}"/>`;
+            if (head.has(r)) return `<c r="${ref}" s="${S.head}"/>`;
+            return "";
+          }
           if (typeof v === "number" && Number.isFinite(v)) {
-            const style = Number.isInteger(v) ? (bold.has(r) ? 3 : 2) : bold.has(r) ? 5 : 4;
+            const int = Number.isInteger(v);
+            const style = head.has(r) ? (int ? S.headInt : S.headDec) : bold.has(r) ? (int ? S.intBold : S.decBold) : int ? S.int : S.dec;
             return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
           }
-          return `<c r="${ref}" t="inlineStr" s="${bold.has(r) ? 1 : 0}"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
+          const style = legend.has(r) ? S.legend : head.has(r) ? S.head : bold.has(r) ? S.bold : S.text;
+          return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
         })
         .join("");
       return `<row r="${r + 1}">${cells}</row>`;
@@ -174,16 +199,24 @@ export function buildXlsx(sheets: Sheet[]): Uint8Array {
       name: "xl/styles.xml",
       data: enc.encode(
         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-          `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>` +
-          `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
-          `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+          `<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>` +
+          `<font><b/><sz val="10"/><color rgb="FF7A5200"/><name val="Calibri"/></font></fonts>` +
+          `<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
+          `<fill><patternFill patternType="solid"><fgColor rgb="FFFFF6E0"/><bgColor indexed="64"/></patternFill></fill>` +
+          `<fill><patternFill patternType="solid"><fgColor rgb="FFF3F1EA"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+          `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>` +
+          `<border><left/><right/><top/><bottom style="thin"><color rgb="FFD6D2C4"/></bottom><diagonal/></border></borders>` +
           `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-          `<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+          `<cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
           `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
           `<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
           `<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>` +
           `<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
-          `<xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs>` +
+          `<xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>` +
+          `<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
+          `<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>` +
+          `<xf numFmtId="3" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` +
+          `<xf numFmtId="4" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs>` +
           `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
       ),
     },

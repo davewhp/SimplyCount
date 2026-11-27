@@ -10,7 +10,8 @@ import { inRange, rangeLabel } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { purchaseLabel } from "@/lib/compras/calc";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import { SummaryStrip } from "@/components/panel";
 import { Icon } from "@/components/icons";
 import InfoTip from "@/components/info-tip";
@@ -48,7 +49,6 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
   const [product, setProduct] = useState<{ name: string; code: string | null; unit: string; price: number; min: number; track: boolean } | null>(null);
   const [movs, setMovs] = useState<Mov[]>([]);
   const [stock, setStock] = useState({ qty: 0, value: 0, avg: 0 });
-  const [company, setCompany] = useState("");
   const [canWrite, setCanWrite] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const { selection, range, setSelection } = useDateFilter({ screen: "kardex", companyId, today, defaultValue: { kind: "preset", key: "anio" } });
@@ -58,7 +58,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [p, m, it, mem, comp] = await Promise.all([
+      const [p, m, it, mem] = await Promise.all([
         supabase.from("products").select("name, code, unit, price, min_stock, track_stock").eq("id", productId).maybeSingle(),
         supabase
           .from("inventory_movements")
@@ -69,7 +69,6 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
           .order("seq"),
         supabase.from("inventory_items").select("quantity, value, avg_cost").eq("product_id", productId).maybeSingle(),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
-        supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
       ]);
       if (!active) return;
       if (p.data) {
@@ -87,7 +86,6 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
         })),
       );
       if (it.data) setStock({ qty: Number(it.data.quantity), value: Number(it.data.value), avg: Number(it.data.avg_cost) });
-      setCompany((comp.data?.name as string | undefined) ?? "");
       const role = mem.data?.role as string | undefined;
       setCanWrite(role === "owner" || role === "accountant");
       setLoaded(true);
@@ -110,14 +108,18 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
     return { text: m.note ?? "", href: null };
   };
 
-  function exportar() {
-    if (!product) return;
-    downloadXlsx(fileName("Kardex", product.name, company, today), [
+  function exportar(): ExcelSpec | null {
+    if (!product) return null;
+    return {
+      module: "inventario",
+      title: `Kárdex · ${product.name}${product.code ? ` (${product.code})` : ""}`,
+      range: rangeLabel(range),
+      file: `kardex ${product.name}`,
+      meta: { producto: productId, desde: range.from, hasta: range.to },
+      sheets: [
       {
         name: "Kardex",
         rows: [
-          [`Kardex · ${product.name}${product.code ? ` (${product.code})` : ""} · ${rangeLabel(range)}`],
-          [],
           ["Fecha", "Movimiento", "Detalle", "Entra", "Sale", "Costo unitario", "Valor del movimiento", "Queda", "Valor"],
           ...(opening ? [["", "Saldo anterior", "", "", "", "", "", opening.balance_qty, opening.balance_value]] : []),
           ...shown.map((m) => [
@@ -132,9 +134,9 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
             m.balance_value,
           ]),
         ],
-        boldRows: [0, 2],
       },
-    ]);
+      ],
+    };
   }
 
   if (loaded && !product) {
@@ -160,10 +162,7 @@ export default function KardexClient({ companyId, productId }: { companyId: stri
           </p>
         </div>
         <span className="flex flex-wrap gap-2">
-          <button type="button" className="sc-btn" onClick={exportar} disabled={!movs.length}>
-            <Icon name="down" size={18} />
-            Exportar a Excel
-          </button>
+          <ExportButton companyId={companyId} build={exportar} disabled={!movs.length} />
           {canWrite && (
             <Link href={`${base}/inventario/ajuste?producto=${productId}`} className="sc-btn">
               <Icon name="sliders" size={18} />

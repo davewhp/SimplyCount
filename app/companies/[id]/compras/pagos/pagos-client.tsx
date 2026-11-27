@@ -9,7 +9,8 @@ import { inRange, rangeLabel } from "@/lib/periodos";
 import { todayBogota } from "@/lib/payroll/dates";
 import { shortDate } from "@/lib/ventas/calc";
 import { paymentLabel } from "@/lib/compras/calc";
-import { downloadXlsx, fileName } from "@/lib/xlsx";
+import type { ExcelSpec } from "@/lib/descargas";
+import { ExportButton } from "@/components/descargas";
 import EmptyState from "@/components/empty-state";
 import { Icon } from "@/components/icons";
 import DateFilter, { useDateFilter } from "@/components/date-filter";
@@ -31,7 +32,6 @@ export default function PagosClient({ companyId }: { companyId: string }) {
   const today = todayBogota();
   const [rows, setRows] = useState<Pay[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
-  const [company, setCompany] = useState("");
   const [canWrite, setCanWrite] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ export default function PagosClient({ companyId }: { companyId: string }) {
     (async () => {
       const supabase = createSupabaseBrowserClient();
       const { data: userData } = await supabase.auth.getUser();
-      const [pay, ter, mem, comp] = await Promise.all([
+      const [pay, ter, mem] = await Promise.all([
         supabase
           .from("supplier_payments")
           .select("id, number, tercero_id, payment_date, amount, method, reference, status, treasury_accounts(name)")
@@ -55,7 +55,6 @@ export default function PagosClient({ companyId }: { companyId: string }) {
           .order("number", { ascending: false }),
         supabase.from("terceros").select("id, name").eq("company_id", companyId),
         supabase.from("memberships").select("role").eq("company_id", companyId).eq("user_id", userData.user?.id ?? "").maybeSingle(),
-        supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
       ]);
       if (!active) return;
       if (pay.error) {
@@ -64,7 +63,6 @@ export default function PagosClient({ companyId }: { companyId: string }) {
       }
       setRows(((pay.data as unknown as Pay[]) ?? []).map((p) => ({ ...p, amount: Number(p.amount), number: Number(p.number) })));
       setNames(Object.fromEntries(((ter.data as { id: string; name: string }[]) ?? []).map((t) => [t.id, t.name])));
-      setCompany((comp.data?.name as string | undefined) ?? "");
       const role = mem.data?.role as string | undefined;
       setCanWrite(role === "owner" || role === "accountant");
       setLoaded(true);
@@ -85,19 +83,22 @@ export default function PagosClient({ companyId }: { companyId: string }) {
     setReload((n) => n + 1);
   }
 
-  function exportar() {
-    downloadXlsx(fileName("Pagos a proveedores", company, today), [
+  function exportar(): ExcelSpec {
+    return {
+      module: "compras",
+      title: "Pagos a proveedores",
+      range: rangeLabel(range),
+      meta: { desde: range.from, hasta: range.to, pagos: shown.length },
+      sheets: [
       {
         name: "Pagos",
         rows: [
-          [`Pagos a proveedores · ${rangeLabel(range)}`],
-          [],
           ["Comprobante", "Fecha", "Proveedor", "Cuenta", "Medio", "Referencia", "Valor", "Estado"],
           ...shown.map((p) => [paymentLabel(p.number), p.payment_date, names[p.tercero_id] ?? "", p.treasury_accounts?.name ?? "", METHOD_LABEL[p.method] ?? p.method, p.reference ?? "", p.amount, p.status === "voided" ? "Anulado" : "Registrado"]),
         ],
-        boldRows: [0, 2],
       },
-    ]);
+      ],
+    };
   }
 
   const posted = shown.filter((p) => p.status === "posted");
@@ -109,10 +110,7 @@ export default function PagosClient({ companyId }: { companyId: string }) {
           <p className="text-sm text-gray-600">Cada pago descuenta lo que le debes al proveedor y sale de tu banco o caja.</p>
         </div>
         <span className="flex flex-wrap gap-2">
-          <button type="button" className="sc-btn" onClick={exportar} disabled={!shown.length}>
-            <Icon name="down" size={18} />
-            Exportar a Excel
-          </button>
+          <ExportButton companyId={companyId} build={exportar} disabled={!shown.length} />
           {canWrite && (
             <Link href={`/companies/${companyId}/compras/pagos/nuevo`} className="sc-btn-primary">
               <Icon name="plus" size={18} stroke={2} />

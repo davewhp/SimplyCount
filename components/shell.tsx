@@ -13,6 +13,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { todayBogota } from "@/lib/payroll/dates";
 import { money } from "@/lib/format";
 import { shortDay } from "@/lib/tax/calendar";
+import { LOG_SEEN_KEY } from "@/lib/bitacora";
 import {
   MODULE_KEYS,
   PANEL_EVENT,
@@ -27,9 +28,12 @@ import {
   type PersonKind,
 } from "@/lib/modules";
 
-type NavItem = { label: string; path: string; icon: IconName } | { group: string };
+type NavItem = { label: string; path: string; icon: IconName; badge?: string } | { group: string };
 // mod: módulo de Tu panel al que pertenece; uses: aparece si algún módulo encendido usa terceros o productos
-type MenuEntry = { label: string; path: string; icon: IconName; mod?: ModuleKey; uses?: "terceros" | "productos" } | { group: string };
+// staff: solo para el dueño y el contador (consulta no la ve). badge: etiqueta corta al lado del nombre.
+type MenuEntry =
+  | { label: string; path: string; icon: IconName; mod?: ModuleKey; uses?: "terceros" | "productos"; staff?: boolean; badge?: string }
+  | { group: string };
 type Panel = { companyId: string; modules: string[] | null; person: PersonKind };
 type Tab = { label: string; href: string; icon: IconName; exact?: boolean };
 type Company = { id: string; name: string; setup_completed: boolean; purpose: string | null };
@@ -37,7 +41,7 @@ type Pending = { key: string; title: string; detail: string; href: string; tone?
 
 // Menú de la empresa agrupado, para que no crezca desordenado con cada módulo. Solo muestra los módulos
 // encendidos en Tu panel (mientras carga, o en empresas de antes, todo).
-function companyItems(companyId: string, active: Set<ModuleKey> | null): NavItem[] {
+function companyItems(companyId: string, active: Set<ModuleKey> | null, role: string | null = null, logSeen = true): NavItem[] {
   const base = `/companies/${companyId}`;
   const entries: MenuEntry[] = [
     { label: "Inicio", path: base, icon: "home" },
@@ -62,12 +66,15 @@ function companyItems(companyId: string, active: Set<ModuleKey> | null): NavItem
     { label: "Perfil tributario", path: `${base}/perfil-tributario`, icon: "building" },
     { label: "Tu panel", path: `${base}/panel`, icon: "grid" },
     { label: "Usuarios de la empresa", path: `${base}/miembros`, icon: "people" },
+    { label: "Bitácora", path: `${base}/bitacora`, icon: "clock", staff: true, badge: logSeen ? undefined : "Nuevo" },
     { label: "Facturación electrónica", path: `${base}/facturacion-electronica`, icon: "receipt", mod: "fe" },
     { label: "Configuración inicial", path: `${base}/setup`, icon: "sliders" },
   ];
   const on = active ?? new Set(MODULE_KEYS);
+  const staff = role === "owner" || role === "accountant";
   const visible = entries.filter((e) => {
     if ("group" in e) return true;
+    if (e.staff && !staff) return false;
     if (e.mod) return on.has(e.mod);
     if (e.uses === "terceros") return showsTerceros(on);
     if (e.uses === "productos") return showsProductos(on);
@@ -76,7 +83,7 @@ function companyItems(companyId: string, active: Set<ModuleKey> | null): NavItem
   // Un grupo que quedó vacío no se muestra
   const items: NavItem[] = visible
     .filter((e, i) => !("group" in e) || (i + 1 < visible.length && !("group" in visible[i + 1])))
-    .map((e) => ("group" in e ? e : { label: e.label, path: e.path, icon: e.icon }));
+    .map((e) => ("group" in e ? e : { label: e.label, path: e.path, icon: e.icon, badge: e.badge }));
   if (on.size < MODULE_KEYS.length) items.push({ label: "Agregar módulos", path: `${base}/panel#agregar`, icon: "plus" });
   return items;
 }
@@ -191,6 +198,7 @@ const SECTION_ICONS: [string, IconName][] = [
   ["/conciliacion", "swap"],
   ["/saldos-iniciales", "flag"],
   ["/miembros", "people"],
+  ["/bitacora", "clock"],
   ["/facturacion-electronica", "receipt"],
   ["/perfil-tributario", "building"],
   ["/panel", "grid"],
@@ -396,6 +404,14 @@ function readMenu() {
     return false;
   }
 }
+// «Nuevo» al lado de Bitácora hasta que la persona la abre (lo marca la pantalla de la bitácora)
+function readLogSeen() {
+  try {
+    return window.localStorage.getItem(LOG_SEEN_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
 
 export default function Shell({
   companyId,
@@ -407,6 +423,7 @@ export default function Shell({
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const collapsed = useSyncExternalStore(subscribeMenu, readMenu, () => false);
+  const logSeen = useSyncExternalStore(subscribeMenu, readLogSeen, () => true);
   // Con el menú recogido, el nombre de cada opción aparece al pasar el mouse (o al llegar con el teclado)
   const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
   function toggleMenu() {
@@ -609,7 +626,7 @@ export default function Shell({
       ? [{ label: "Inicio", path: companyBase, icon: "home" }]
       : personal
         ? personalItems(companyId, panelHere ? panelHere.modules : null)
-        : companyItems(companyId, active);
+        : companyItems(companyId, active, role, logSeen);
   // Página de un módulo apagado (por ejemplo, desde un enlace guardado)
   const pageModule = companyId ? moduleOfPath(pathname.slice(companyBase.length)) : null;
   const moduleOff = !!(panelHere && panelHere.modules && pageModule && active && !active.has(pageModule));
@@ -672,6 +689,7 @@ export default function Shell({
                   >
                     <Icon name={item.icon} size={19} />
                     <span className="sc-nav-label">{item.label}</span>
+                    {item.badge && <span className="sc-nav-new">{item.badge}</span>}
                   </Link>
                 );
               })}

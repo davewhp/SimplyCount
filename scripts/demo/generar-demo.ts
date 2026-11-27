@@ -715,7 +715,9 @@ insert into public.user_company_quota (user_id, extra_slots) values (pg_temp.idx
 on conflict (user_id) do update set extra_slots = greatest(public.user_company_quota.extra_slots, 1);
 
 -- Desde aquí todo se hace como el usuario de demostración, con las mismas funciones que usa la app
-perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.idx('user'), 'role', 'authenticated', 'aal', 'aal1', 'email', ${q(email)})::text, true);`);
+perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.idx('user'), 'role', 'authenticated', 'aal', 'aal1', 'email', ${q(email)})::text, true);
+-- La carga no va a la bitácora: la de cada empresa demo empieza vacía y se llena con el uso
+perform set_config('sc.bitacora', 'off', true);`);
 
 // ---------------------------------------------------------------------------------------------
 // Una empresa completa

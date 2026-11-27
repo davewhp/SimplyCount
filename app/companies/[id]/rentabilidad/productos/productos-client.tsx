@@ -7,11 +7,11 @@ import { money } from "@/lib/format";
 import { millions, pct, productMargin, type ProductRow } from "@/lib/rentabilidad";
 import { RankedBars } from "@/components/charts";
 import { PanelHead, SummaryStrip } from "@/components/panel";
-import { Icon } from "@/components/icons";
 import EmptyState from "@/components/empty-state";
 import { StatusTag } from "@/components/ventas-ui";
 import { MarginBar } from "@/components/rentabilidad-ui";
 import DateFilter, { type DateFilterProps } from "@/components/date-filter";
+import { ExportButton } from "@/components/descargas";
 import { exportRentabilidad, useProfitFilter, useProfitability, type ProfitData } from "../data";
 
 type Kind = "todos" | "producto" | "servicio";
@@ -32,7 +32,7 @@ export default function ProductosClient({ companyId }: { companyId: string }) {
   return <ProductosView companyId={companyId} data={data} error={error} loading={loading} filter={filterProps} />;
 }
 
-export function ProductosView({ data, error, loading, filter }: { companyId?: string; data: ProfitData | null; error: string | null; loading: boolean; filter: DateFilterProps }) {
+export function ProductosView({ companyId, data, error, loading, filter }: { companyId: string; data: ProfitData | null; error: string | null; loading: boolean; filter: DateFilterProps }) {
   const [kind, setKind] = useState<Kind>("todos");
   const [sort, setSort] = useState<Sort>("utilidad");
   const [query, setQuery] = useState("");
@@ -67,10 +67,7 @@ export function ProductosView({ data, error, loading, filter }: { companyId?: st
         subtitle="Qué productos te dejan más y cuáles casi no te dejan."
         actions={
           <>
-            <button type="button" className="sc-btn" onClick={() => exportRentabilidad(data)} disabled={loading || data.months.length === 0}>
-              <Icon name="down" size={18} />
-              Exportar a Excel
-            </button>
+            <ExportButton companyId={companyId} build={() => exportRentabilidad(data)} disabled={loading || data.months.length === 0} />
           </>
         }
       />

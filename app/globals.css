@@ -446,6 +446,16 @@ textarea.sc-input {
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(20, 20, 19, 0.35);
 }
+.sc-nav-new {
+  margin-left: auto;
+  padding: 0.08rem 0.45rem;
+  border-radius: 99px;
+  background: #f6e3b4;
+  color: #5c3d00;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
 .sc-nav-group {
   display: block;
   margin: 0.9rem 0.75rem 0.25rem;
@@ -3069,6 +3079,8 @@ a.sc-item-card:hover {
 @media print {
   .sc-head-actions { display: none !important; }
   .sc-card { box-shadow: none; border-color: #d6d2c4; break-inside: avoid-page; }
+  /* Una tabla larga sigue en la página siguiente en vez de dejar la primera en blanco */
+  .sc-card.sc-table-box { break-inside: auto; }
 }
 
 /* ---------------------------------------------------------------- Asistente por pasos (facturación electrónica) */
@@ -4000,6 +4012,9 @@ td.sc-neg strong {
   .sc-shell[data-menu="recogido"] .sc-side-inner {
     padding-inline: 0.6rem;
   }
+  .sc-shell[data-menu="recogido"] .sc-nav-new {
+    display: none;
+  }
   .sc-shell[data-menu="recogido"] .sc-nav-label,
   .sc-shell[data-menu="recogido"] .sc-side-brand > span {
     position: absolute;
@@ -4112,3 +4127,291 @@ td.sc-neg strong {
     padding-inline: 0.5rem;
   }
 }
+
+/* ---------------------------------------------------------------- Descargas e impresiones con leyenda */
+.sc-dl-error {
+  align-self: center;
+  max-width: 22rem;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: #b42318;
+}
+.sc-print-legend {
+  display: none;
+}
+@media print {
+  /* Los navegadores que no ponen el pie en cada página lo llevan al final */
+  .sc-print-legend[data-paged="false"] {
+    display: block;
+    margin-top: 8mm;
+    padding-top: 2.5mm;
+    border-top: 1px dashed #d9c9a3;
+    font-size: 7.5pt;
+    color: #7a5200;
+  }
+}
+
+/* ---------------------------------------------------------------- Bitácora */
+.sc-log-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px) auto;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  border-color: #ecd9a8;
+  background: #fffaf0;
+}
+.sc-log-name strong {
+  display: block;
+  font-size: 0.95rem;
+}
+.sc-log-name p {
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+  color: var(--sc-ink-2);
+}
+.sc-log-name .sc-dl-error {
+  grid-column: 1 / -1;
+}
+.sc-log-filters {
+  align-items: flex-end;
+}
+.sc-log-filter {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 10.5rem;
+}
+.sc-log-filter > span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sc-ink-3);
+}
+.sc-log-filters .sc-search {
+  align-self: flex-end;
+}
+.sc-log td {
+  vertical-align: top;
+}
+.sc-log .sc-log-day > th {
+  padding: 0.55rem 0.9rem;
+  background: #f8f6f0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--sc-ink-2);
+  border-bottom: 1px solid var(--sc-cell-line);
+}
+.sc-log-time {
+  white-space: nowrap;
+  color: var(--sc-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sc-log-who {
+  min-width: 9.5rem;
+}
+.sc-log-who strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sc-log-who small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.74rem;
+  color: var(--sc-ink-3);
+}
+.sc-log-mod {
+  white-space: nowrap;
+  color: var(--sc-ink-2);
+}
+.sc-log-act {
+  display: inline-block;
+  padding: 0.14rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #efede6;
+  color: var(--sc-ink-2);
+}
+.sc-log-act[data-tone="solid"] {
+  background: var(--sc-ink);
+  color: #ffffff;
+}
+.sc-log-act[data-tone="warn"] {
+  background: #fdefd3;
+  color: #7a4100;
+}
+.sc-log-act[data-tone="outline"] {
+  background: #ffffff;
+  border-color: var(--sc-ink);
+  color: var(--sc-ink);
+}
+.sc-log-detail {
+  min-width: 16rem;
+  overflow-wrap: anywhere;
+  color: var(--sc-ink-2);
+}
+.sc-log-label {
+  font-weight: 600;
+  color: var(--sc-ink);
+}
+a.sc-log-label {
+  text-decoration: underline;
+  text-decoration-color: var(--sc-line-2);
+  text-underline-offset: 3px;
+}
+a.sc-log-label:hover {
+  text-decoration-color: currentColor;
+}
+.sc-log-code {
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+  background: #f3f0e7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--sc-ink);
+  white-space: nowrap;
+}
+.sc-log tr[data-changes] > td {
+  border-bottom: 0;
+}
+.sc-log-changes > td {
+  padding-top: 0.1rem;
+  background: #fcfbf7;
+  font-size: 0.8rem;
+  color: var(--sc-ink-2);
+}
+.sc-log-tag {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 99px;
+  background: var(--sc-ink);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.sc-log-change + .sc-log-change::before {
+  content: " · ";
+  color: var(--sc-ink-3);
+}
+.sc-log-change del {
+  color: #b42318;
+}
+.sc-log-change strong {
+  color: var(--sc-ink);
+}
+.sc-log-loading {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--sc-ink-3);
+}
+.sc-log-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--sc-ink-2);
+}
+@media (max-width: 760px) {
+  .sc-log-name {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sc-log-filter {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+  .sc-log-filter .sc-input {
+    width: 100%;
+  }
+}
+/* En el celular cada movimiento es una tarjeta: hora, qué hizo y módulo arriba; quién; y el detalle */
+@media (max-width: 640px) {
+  .sc-log thead {
+    display: none;
+  }
+  .sc-log,
+  .sc-log tbody {
+    display: block;
+  }
+  .sc-log .sc-log-day {
+    display: block;
+  }
+  .sc-log .sc-log-day > th {
+    display: block;
+  }
+  .sc-log .sc-log-row {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "time what mod"
+      "who who who"
+      "detail detail detail";
+    gap: 0.3rem 0.6rem;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid var(--sc-cell-line);
+  }
+  .sc-log .sc-log-row[data-changes] {
+    border-bottom: 0;
+  }
+  .sc-log .sc-log-row > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    background: none;
+  }
+  .sc-log .sc-log-time {
+    grid-area: time;
+    align-self: center;
+  }
+  .sc-log .sc-log-what {
+    grid-area: what;
+  }
+  .sc-log .sc-log-mod {
+    grid-area: mod;
+    align-self: center;
+    font-size: 0.8rem;
+  }
+  .sc-log .sc-log-who {
+    grid-area: who;
+  }
+  .sc-log .sc-log-who strong,
+  .sc-log .sc-log-who small {
+    display: inline;
+  }
+  .sc-log .sc-log-who small::before {
+    content: " · ";
+  }
+  .sc-log .sc-log-detail {
+    grid-area: detail;
+    min-width: 0;
+  }
+  .sc-log .sc-log-changes {
+    display: block;
+    padding: 0 0.9rem 0.7rem;
+    border-bottom: 1px solid var(--sc-cell-line);
+    background: #fcfbf7;
+  }
+  .sc-log .sc-log-changes > td {
+    display: block;
+    padding: 0.4rem 0 0;
+    border: 0;
+    background: none;
+  }
+  .sc-log .sc-log-changes > td[aria-hidden] {
+    display: none;
+  }
+  .sc-log .sc-log-loading {
+    display: block;
+  }
+}
+
+
