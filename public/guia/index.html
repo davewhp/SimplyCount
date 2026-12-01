@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de SimplyCount</title>
+<meta name="description" content="Cómo usar SimplyCount: qué hace cada pantalla, pasos con capturas, ejemplos y soluciones a los errores comunes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: manual de producto, calmado y práctico; frases cortas para quien no es contador.
+   IDEA: la guía se comporta como la propia app: menú oscuro a la izquierda y páginas con encabezado de ícono.
+   PICTURE: captura real del Inicio en escritorio con el celular encima; cada sección trae su pantalla con los pasos marcados.
+   COLOUR and TYPE: crema #FAF9F5, tinta #141413, menta para ejemplos, violeta para los pasos marcados; Inter, como la app.
+   LAYOUT: menú fijo de 264px desde 900px; texto hasta 880px; en el celular, cabecera oscura y fila de enlaces. */
+:root{color-scheme:light;--bg:#FAF9F5;--card:#fff;--ink:#141413;--ink2:#5e5d59;--line:#e2ded2;--soft:#F3F0E7;--mint:#16c7a2;--mint-t:#0b7a60;--mint-50:#e3f8f2;--coral-t:#c23b43;--coral-50:#ffecee;--warn-t:#9e2a31;--lav:#6b4fd8;--lav-50:#f1edff;--side:#141413;--r:14px;--sh:0 1px 2px rgba(20,20,19,.04),0 6px 20px rgba(20,20,19,.06)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121211;--card:#1c1c1a;--ink:#f3f1ea;--ink2:#b4b1a7;--line:#34332f;--soft:#252421;--mint-t:#5fdcbc;--mint-50:#12302a;--coral-t:#ff8f95;--coral-50:#3a1d21;--warn-t:#ffb4b8;--lav:#a38bff;--lav-50:#262041;--side:#0b0b0a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121211;--card:#1c1c1a;--ink:#f3f1ea;--ink2:#b4b1a7;--line:#34332f;--soft:#252421;--mint-t:#5fdcbc;--mint-50:#12302a;--coral-t:#ff8f95;--coral-50:#3a1d21;--warn-t:#ffb4b8;--lav:#a38bff;--lav-50:#262041;--side:#0b0b0a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px;border-radius:6px}
+.app{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--side);color:#e8e6df;padding:18px 12px 32px;scrollbar-width:thin}
+.brand{display:flex;gap:10px;align-items:center;text-decoration:none;padding:2px 8px 16px;color:#fff}
+.brand b{display:block;font-size:17px;line-height:1.2}.brand small{display:block;color:#a9a69c;font-size:12.5px;font-weight:500}
+.find{position:relative;margin:0 4px 6px}
+.find input{width:100%;height:44px;border-radius:12px;border:1px solid #3b3a36;background:#1f1f1d;color:#fff;font:inherit;font-size:16px;padding:0 12px 0 40px}
+.find input::placeholder{color:#8f8c83}
+.find svg{position:absolute;left:13px;top:12px;color:#a9a69c}
+.count{margin:0 12px;min-height:18px;font-size:12.5px;color:var(--mint)}
+.nav p{margin:14px 10px 4px;font-size:12.5px;font-weight:600;color:#8f8c83}
+.nav a{display:flex;align-items:center;gap:11px;min-height:40px;padding:6px 10px;border-radius:10px;color:#d8d5cc;text-decoration:none;font-size:14.5px;line-height:1.3}
+.nav a svg{width:18px;height:18px;color:#9b988e}
+.nav a:hover{background:#22221f;color:#fff}
+.nav a[aria-current=true]{background:#2b2b28;color:#fff}.nav a[aria-current=true] svg{color:var(--mint)}
+.nav a.hide{display:none}
+main{width:100%;max-width:940px;padding:34px clamp(16px,4.5vw,52px) 72px}
+h1{font-size:clamp(34px,4.8vw,50px);line-height:1.05;letter-spacing:-.025em;margin:0 0 14px;text-wrap:balance}
+.lead{font-size:18px;color:var(--ink2);max-width:62ch;margin:0 0 26px}
+.stage{position:relative;margin:0 0 20px;padding-bottom:7%}
+.stage .desk{display:block;width:89%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 18px 50px rgba(20,20,19,.14)}
+.stage .phone{position:absolute;right:0;bottom:0;width:23%;height:auto;border-radius:24px;border:6px solid #141413;background:#141413;box-shadow:0 20px 44px rgba(20,20,19,.3)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;color:var(--ink2);font-size:14.5px;margin:0 0 6px}
+.legend span{display:inline-flex;gap:8px;align-items:center}
+.mk,.n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:700;flex:none;line-height:1}
+.mk{background:var(--lav);color:#fff}
+.chip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;background:var(--mint-50);color:var(--mint-t);font-size:13px;font-weight:600}
+h2{font-size:clamp(25px,3.1vw,31px);line-height:1.15;letter-spacing:-.015em;margin:0 0 6px}
+h3{font-size:17px;line-height:1.35;margin:0 0 10px}
+.flowh{margin:44px 0 4px}
+.flow{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.flow li{position:relative}
+.flow a{display:flex;flex-direction:column;gap:6px;height:100%;padding:14px 14px 16px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);text-decoration:none;box-shadow:var(--sh)}
+.flow a:hover{border-color:var(--ink2)}
+.flow .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--soft)}
+.flow b{font-size:15px;line-height:1.3}.flow span{font-size:13.5px;color:var(--ink2);line-height:1.45}
+.flow li:not(:last-child)::after{content:"";position:absolute;right:-9px;top:30px;width:8px;height:8px;border-top:2px solid var(--ink2);border-right:2px solid var(--ink2);transform:rotate(45deg);opacity:.55}
+.grp{margin:64px 0 0;font-size:13.5px;font-weight:600;color:var(--ink2);display:flex;align-items:center;gap:12px}
+.grp::after{content:"";flex:1;height:1px;background:var(--line)}
+.mod{padding:30px 0 6px}
+.grp+.mod{padding-top:18px}
+.mod+.mod{border-top:1px solid var(--line);margin-top:22px}
+.mh{display:flex;gap:16px;align-items:flex-start;margin:0 0 16px}
+.mh .ic{width:48px;height:48px;border-radius:14px;background:var(--soft);display:grid;place-items:center;flex:none;margin-top:2px}
+.mh .ic svg{width:23px;height:23px}
+.mh p{margin:0;color:var(--ink2);font-size:16.5px;max-width:66ch}
+.shot{margin:18px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh)}
+.bar{display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;background:var(--soft);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden}
+.bar i{width:9px;height:9px;border-radius:50%;background:#d6d2c4;flex:none}.bar span{margin-left:8px;overflow:hidden;text-overflow:ellipsis}
+.shot button{display:block;position:relative;width:100%;padding:0;border:0;background:#FAF9F5;cursor:zoom-in}
+.shot img{display:block;width:100%;height:auto}
+.shot button::after{content:"Ampliar";position:absolute;right:10px;bottom:10px;padding:4px 10px;border-radius:999px;background:rgba(20,20,19,.78);color:#fff;font:600 12px/1.4 Inter,system-ui,sans-serif;opacity:.0;transition:opacity .15s}
+.shot button:hover::after,.shot button:focus-visible::after{opacity:1}
+figcaption{padding:10px 14px;font-size:14px;color:var(--ink2);border-top:1px solid var(--line)}
+.narrow{max-width:420px}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start;margin:18px 0}
+.two>.shot{margin:0}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+ol.steps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:start}
+ol.steps .n{border:1.5px solid var(--ink2);color:var(--ink2);margin-top:1px}
+ol.steps .m .n{background:var(--lav);border-color:var(--lav);color:#fff}
+.how,.ex{border-radius:var(--r);padding:18px 20px}
+.how{background:var(--card);border:1px solid var(--line)}
+.ex{background:var(--mint-50)}
+.ex h3{color:var(--mint-t)}
+.ex p{margin:0 0 8px}.ex p:last-child{margin:0}
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px}
+.note svg{margin-top:2px;color:var(--ink2)}
+.note.warn{background:var(--coral-50);color:var(--warn-t)}.note.warn svg{color:var(--warn-t)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.roles div{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.roles b{display:block;margin-bottom:4px}.roles span{font-size:14.5px;color:var(--ink2)}
+.errs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.err{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.area{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--ink2);background:var(--soft);border-radius:999px;padding:2px 10px}
+.see{border-radius:10px;background:var(--bg);border:1px dashed var(--line);padding:10px 12px;font-size:14.5px}
+.see .red{color:var(--coral-t);font-weight:500}
+.see .warnbox{display:block;background:var(--coral-50);color:var(--warn-t);border-radius:8px;padding:8px 10px}
+.see .off{display:inline-block;padding:7px 14px;border-radius:10px;border:1px solid var(--line);color:#a3a097;background:var(--card);font-weight:600}
+.see .tag{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--soft);font-weight:600;font-size:13px}
+.err dl{margin:0;display:grid;gap:6px;font-size:14.5px}
+.err dt{font-weight:600}.err dd{margin:0 0 4px;color:var(--ink2)}
+.glo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px;margin:16px 0 0}
+.glo div{padding:10px 0;border-bottom:1px solid var(--line)}
+.glo dt{font-weight:700}.glo dd{margin:2px 0 0;color:var(--ink2);font-size:15px}
+.help{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px}
+.help ol{margin:8px 0 0;padding-left:22px}
+#none{margin-top:28px}
+footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)}
+dialog{padding:0;border:0;background:transparent;max-width:96vw;max-height:94vh;overflow:visible}
+dialog::backdrop{background:rgba(12,12,11,.8)}
+dialog .wrap{max-width:min(1440px,96vw);max-height:90vh;overflow:auto;border-radius:12px;background:#FAF9F5}
+dialog img{display:block;width:100%;height:auto}
+dialog .x{position:absolute;top:-14px;right:-6px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#141413;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+@media (max-width:1100px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}.flow li:nth-child(3)::after{display:none}}
+@media (max-width:899px){
+ .app{display:block}
+ .side{position:static;height:auto;overflow:visible;padding:14px 12px 10px}
+ .brand{padding-bottom:12px}
+ .nav{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 4px 6px;scrollbar-width:none}
+ .nav::-webkit-scrollbar{display:none}
+ .nav p{display:none}
+ .nav a{flex:none;white-space:nowrap;background:#22221f;scroll-snap-align:start}
+ main{padding-top:26px}
+}
+@media (max-width:760px){.two,.roles,.errs,.glo{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr)}.flow a{flex-direction:row;align-items:center;gap:12px}.flow a>div{display:flex;flex-direction:column}.flow li::after{display:none}.narrow{max-width:none}}
+@media (max-width:600px){.lead{font-size:17px}.mh{gap:12px}.mh .ic{width:42px;height:42px}.stage{padding-bottom:12%}.stage .desk{width:100%}.stage .phone{width:30%;border-width:4px;border-radius:16px}dialog .wrap img{width:1024px;max-width:none}}
+@media (prefers-reduced-motion:no-preference){.shot button img{transition:transform .25s}.shot button:hover img{transform:scale(1.008)}}
+@media print{.side,dialog,.shot button::after{display:none!important}.app{display:block}main{max-width:none;padding:0}.shot,.err,.how,.ex{break-inside:avoid;box-shadow:none}.grp{break-before:page}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></symbol>
+ <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M17 6l2 2M15 8l2 2"/></symbol>
+ <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.6 5.2"/></symbol>
+ <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+ <symbol id="i-id" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8M15 10h3.5M15 13.5h3.5"/></symbol>
+ <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
+ <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+ <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.5v-8a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
+ <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></symbol>
+ <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2s1.1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5"/></symbol>
+ <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+ <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.5l2 11h10l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></symbol>
+ <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+ <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5"/><path d="M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20.5h18"/></symbol>
+ <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5"/></symbol>
+ <symbol id="i-case" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5A1.5 1.5 0 0 1 10 3.5h4A1.5 1.5 0 0 1 15.5 5v2M3 12.5h18"/></symbol>
+ <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></symbol>
+ <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
+ <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 19.5v-15A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5 1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 7.5h6"/></symbol>
+ <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 20v-8M10 20V5M15 20v-6M20 20V9M3 20.5h18"/></symbol>
+ <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
+ <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/></symbol>
+ <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c1-4 4-6 7.5-6s6.5 2 7.5 6"/></symbol>
+ <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/></symbol>
+ <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.7M12 16.7v.3"/></symbol>
+ <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+ <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="app">
+<aside class="side">
+ <a class="brand" href="#top">
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="19" width="7" height="11" rx="3.5" fill="#8b95ff"/><rect x="13.5" y="12" width="7" height="18" rx="3.5" fill="#16c7a2"/><rect x="23" y="4" width="7" height="26" rx="3.5" fill="#6c79ff"/></svg>
+  <span><b>SimplyCount</b><small>Guía para clientes</small></span>
+ </a>
+ <div class="find"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Busca: factura, correo, cierre…" aria-label="Buscar en la guía" autocomplete="off"></div>
+ <p class="count" id="count" aria-live="polite"></p>
+ <nav class="nav" aria-label="Secciones de la guía">
+  <p>Empezar</p>
+  <a href="#entrar"><svg class="i"><use href="#i-key"/></svg>Entrar y elegir empresa</a>
+  <a href="#usuarios"><svg class="i"><use href="#i-users"/></svg>Usuarios y permisos</a>
+  <a href="#panel"><svg class="i"><use href="#i-grid"/></svg>Tu panel</a>
+  <a href="#perfil"><svg class="i"><use href="#i-id"/></svg>Perfil tributario</a>
+  <a href="#saldos"><svg class="i"><use href="#i-flag"/></svg>Saldos iniciales</a>
+  <p>Inicio</p>
+  <a href="#inicio"><svg class="i"><use href="#i-home"/></svg>Inicio</a>
+  <a href="#personalizar"><svg class="i"><use href="#i-grid"/></svg>Inicio a tu medida</a>
+  <a href="#pendientes"><svg class="i"><use href="#i-bell"/></svg>Pendientes</a>
+  <p>Tu negocio</p>
+  <a href="#terceros"><svg class="i"><use href="#i-id"/></svg>Terceros</a>
+  <a href="#productos"><svg class="i"><use href="#i-tag"/></svg>Productos y servicios</a>
+  <a href="#ventas"><svg class="i"><use href="#i-file"/></svg>Facturas de venta</a>
+  <a href="#cobros"><svg class="i"><use href="#i-coin"/></svg>Cobros</a>
+  <a href="#cartera"><svg class="i"><use href="#i-clock"/></svg>Cartera y deterioro</a>
+  <a href="#compras"><svg class="i"><use href="#i-cart"/></svg>Compras y pagos</a>
+  <a href="#inventario"><svg class="i"><use href="#i-box"/></svg>Inventario</a>
+  <a href="#tesoreria"><svg class="i"><use href="#i-bank"/></svg>Tesorería</a>
+  <a href="#nomina"><svg class="i"><use href="#i-case"/></svg>Nómina</a>
+  <p>Contabilidad</p>
+  <a href="#impuestos"><svg class="i"><use href="#i-scale"/></svg>Impuestos</a>
+  <a href="#fe"><svg class="i"><use href="#i-send"/></svg>Facturación electrónica</a>
+  <a href="#asientos"><svg class="i"><use href="#i-book"/></svg>Asientos</a>
+  <a href="#estados"><svg class="i"><use href="#i-bars"/></svg>Balance y estados</a>
+  <a href="#rentabilidad"><svg class="i"><use href="#i-trend"/></svg>Rentabilidad</a>
+  <a href="#conciliacion"><svg class="i"><use href="#i-swap"/></svg>Conciliación bancaria</a>
+  <a href="#cierre"><svg class="i"><use href="#i-lock"/></svg>Cierre de mes</a>
+  <a href="#bitacora"><svg class="i"><use href="#i-clock"/></svg>Bitácora</a>
+  <p>Cuenta personal</p>
+  <a href="#personal"><svg class="i"><use href="#i-user"/></svg>Cuenta personal y renta</a>
+  <p>Ayuda</p>
+  <a href="#errores"><svg class="i"><use href="#i-alert"/></svg>Errores comunes</a>
+  <a href="#glosario"><svg class="i"><use href="#i-book"/></svg>Glosario</a>
+  <a href="#ayuda"><svg class="i"><use href="#i-help"/></svg>¿Necesitas ayuda?</a>
+ </nav>
+</aside>
+
+<main id="top">
+<section class="intro">
+ <h1>Cómo usar SimplyCount</h1>
+ <p class="lead">Qué hace cada pantalla, cómo se usa paso a paso y qué hacer cuando aparece un mensaje. Está escrita para quien no es contador.</p>
+ <div class="stage">
+  <img class="desk" src="/guia/img/inicio.webp" width="1920" height="1230" alt="El Inicio de SimplyCount en el computador: menú a la izquierda, cifras del mes y gráfica de ingresos y gastos.">
+  <img class="phone" src="/guia/img/celular.webp" width="780" height="1688" alt="El mismo Inicio en el celular.">
+ </div>
+ <div class="legend">
+  <span><b class="mk">1</b> Los números morados en las capturas son los pasos que explica el texto.</span>
+  <span>Toca una captura para verla grande.</span>
+ </div>
+ <p class="legend">Las capturas son de Comercializadora Caribe SAS, una empresa de prueba con datos ficticios.</p>
+
+ <h2 class="flowh">Tu mes en cinco pasos</h2>
+ <p class="lead" style="margin-bottom:0">Este es el orden que mantiene la contabilidad al día. Cada paso lleva a su sección.</p>
+ <ol class="flow">
+  <li><a href="#ventas"><span class="ic"><svg class="i"><use href="#i-file"/></svg></span><div><b>1. Registra ventas y compras</b><span>Cada factura, el día que sale o llega.</span></div></a></li>
+  <li><a href="#cobros"><span class="ic"><svg class="i"><use href="#i-coin"/></svg></span><div><b>2. Cobra y paga</b><span>Cada cobro y cada pago bajan lo pendiente.</span></div></a></li>
+  <li><a href="#conciliacion"><span class="ic"><svg class="i"><use href="#i-swap"/></svg></span><div><b>3. Concilia el banco</b><span>El extracto y la app deben decir lo mismo.</span></div></a></li>
+  <li><a href="#impuestos"><span class="ic"><svg class="i"><use href="#i-scale"/></svg></span><div><b>4. Revisa impuestos</b><span>IVA y retenciones salen de tus documentos.</span></div></a></li>
+  <li><a href="#cierre"><span class="ic"><svg class="i"><use href="#i-lock"/></svg></span><div><b>5. Cierra el mes</b><span>Nadie cambia lo que ya entregaste.</span></div></a></li>
+ </ol>
+</section>
+
+<p class="grp">Empezar</p>
+
+<section class="mod" id="entrar" data-k="login contraseña clave entrar iniciar sesion empresa cambiar celular iphone android pantalla de inicio verificacion dos pasos codigo">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-key"/></svg></span><div><h2>Entrar y elegir la empresa</h2><p>Entras con tu correo y tu contraseña. Si llevas varias empresas, cambias de una a otra con el botón del nombre, arriba a la derecha.</p></div></div>
+ <div class="two">
+  <figure class="shot narrow"><div class="bar"><i></i><i></i><i></i><span>Entrar</span></div><button type="button"><img src="/guia/img/login.webp" width="804" height="764" loading="lazy" alt="Pantalla de entrada con correo, contraseña y el botón Iniciar sesión."></button></figure>
+  <div class="how"><h3>Cómo se hace</h3><ol class="steps">
+   <li><b class="n">1</b><span>Escribe tu correo y tu contraseña y toca «Iniciar sesión».</span></li>
+   <li><b class="n">2</b><span>Si activaste la verificación en dos pasos, escribe el código temporal de tu app de autenticación.</span></li>
+   <li><b class="n">3</b><span>Arriba a la derecha, toca el nombre de la empresa y elige con cuál vas a trabajar.</span></li>
+   <li><b class="n">4</b><span>Antes de registrar algo, revisa que arriba diga la empresa correcta.</span></li>
+  </ol></div>
+ </div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Cambiar de empresa</span></div><button type="button"><img src="/guia/img/selector.webp" width="1536" height="840" loading="lazy" alt="El selector de empresa abierto, con tres cuentas y la opción Ver todas mis empresas."></button><figcaption>El selector muestra todas las cuentas a las que tienes acceso.</figcaption></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>Si llevas Andina Servicios Digitales SAS, Comercializadora Caribe SAS y la cuenta personal de Laura Gómez, cada una tiene sus propias facturas, terceros y reportes. Nada se mezcla.</p></div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span><b>Tenla a mano en el celular.</b> En iPhone, abre SimplyCount en Safari, toca Compartir y luego «Agregar a pantalla de inicio». En Android, en Chrome, abre el menú ⋮ y toca «Agregar a la pantalla principal». Queda un ícono como el de cualquier app.</span></p>
+</section>
+
+<section class="mod" id="usuarios" data-k="usuarios roles permisos invitar dueño contador lector acceso miembros">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-users"/></svg></span><div><h2>Usuarios y permisos</h2><p>Cada persona entra con su propio correo y tiene un rol. El rol decide qué puede hacer dentro de la empresa.</p></div></div>
+ <div class="roles">
+  <div><b>Dueño</b><span>Hace todo. Además invita personas, cambia roles, sube el certificado de facturación electrónica y es el único que reabre un mes cerrado.</span></div>
+  <div><b>Contador</b><span>Registra asientos, ingresos y egresos, concilia y anula.</span></div>
+  <div><b>Lector</b><span>Solo consulta reportes y movimientos. No puede cambiar nada.</span></div>
+ </div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Usuarios de la empresa</span></div><button type="button"><img src="/guia/img/usuarios.webp" width="1536" height="1230" loading="lazy" alt="Pantalla Usuarios de la empresa con el formulario para invitar, la lista de miembros y las invitaciones pendientes."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Para invitar a alguien (lo hace el dueño)</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Escribe su correo.</span></li>
+   <li class="m"><b class="n">2</b><span>Elige el rol: Contador o Lector.</span></li>
+   <li class="m"><b class="n">3</b><span>Toca «Invitar». Le llega un correo; si aún no tiene cuenta, la invitación se activa cuando confirme su correo.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>En la captura, ana.martinez@contadores.co entra como Contador y luis.perez@correo.com como Lector. La invitación de contadora@caribe.example sigue pendiente hasta que la acepte.</p></div>
+ </div>
+</section>
+
+<section class="mod" id="panel" data-k="modulos tu panel apagar encender menu nomina inventario activar">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-grid"/></svg></span><div><h2>Tu panel: los módulos</h2><p>Cada empresa usa solo lo que necesita. Apagar un módulo no borra nada: solo lo quita del menú, y si lo vuelves a encender todo sigue ahí.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Tu panel</span></div><button type="button"><img src="/guia/img/panel.webp" width="1536" height="1230" loading="lazy" alt="Pantalla Tu panel con los módulos incluidos, los que se pueden apagar y cómo queda el menú."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se usa</h3><ol class="steps">
+   <li><b class="n">1</b><span>Entra a «Tu panel».</span></li>
+   <li><b class="n">2</b><span>Mira los módulos incluidos y los que puedes apagar o encender, como Inventario y Nómina.</span></li>
+   <li><b class="n">3</b><span>A la derecha ves cómo queda tu menú.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Una empresa de servicios sin empleados apaga Nómina e Inventario. Si el próximo año contrata a alguien, enciende Nómina y vuelve a aparecer en el menú.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Los módulos los cambian el dueño y el contador.</span></p>
+</section>
+
+<section class="mod" id="perfil" data-k="perfil tributario rut responsabilidades calendario vencimientos nit impuestos fechas">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-id"/></svg></span><div><h2>Perfil tributario</h2><p>Le cuentas a SimplyCount cómo es tu empresa: lo que dice el RUT, sus responsabilidades y su municipio. Con eso sabe qué impuestos declaras y cuándo vencen.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Perfil tributario</span></div><button type="button"><img src="/guia/img/perfil.webp" width="1536" height="1140" loading="lazy" alt="Perfil tributario con los cinco pasos y la tabla de impuestos con sus vencimientos."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Los cinco pasos</h3><ol class="steps">
+   <li><b class="n">1</b><span>Tu empresa: NIT, ciudad y datos básicos.</span></li>
+   <li><b class="n">2</b><span>Tu panel: los módulos que vas a usar.</span></li>
+   <li><b class="n">3</b><span>Lo que dice tu RUT: renta, IVA y demás responsabilidades.</span></li>
+   <li><b class="n">4</b><span>Tus impuestos: revisa la lista y las fechas.</span></li>
+   <li><b class="n">5</b><span>Cuentas y saldos: bancos, caja y saldos de arranque.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Comercializadora Caribe SAS tiene NIT terminado en 1. Por eso su retención en la fuente de noviembre vence el 10 de diciembre de 2026, y el IVA de septiembre a diciembre, el 13 de enero de 2027.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Las fechas salen del calendario de la DIAN, según el último dígito del NIT.</span></p>
+</section>
+
+<section class="mod" id="saldos" data-k="saldos iniciales arranque fecha de corte empezar apertura">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-flag"/></svg></span><div><h2>Saldos iniciales</h2><p>Es el punto de partida: lo que la empresa tenía y debía el día que empezó en SimplyCount (caja, bancos, clientes, proveedores, inventario).</p></div></div>
+ <div class="two">
+  <div class="how"><h3>Cómo funciona</h3><ol class="steps">
+   <li><b class="n">1</b><span>Se cargan una sola vez, a una fecha de corte.</span></li>
+   <li><b class="n">2</b><span>Desde el día siguiente, todo lo nuevo se registra con facturas, cobros, pagos, asientos o en Tesorería.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Comercializadora Caribe SAS cargó sus saldos al 30 de abril de 2026. Lo que pasó desde el 1 de mayo está en sus facturas, cobros, pagos y asientos.</p></div>
+ </div>
+</section>
+
+<p class="grp">Inicio</p>
+
+<section class="mod" id="inicio" data-k="inicio resumen caja bancos ingresos gastos utilidad vencimientos registrar movimiento">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-home"/></svg></span><div><h2>Inicio</h2><p>Es la primera pantalla de cada empresa: cuánto hay en caja y bancos, cuánto entró y salió en el mes, la utilidad y lo que vence pronto.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Inicio</span></div><button type="button"><img src="/guia/img/inicio.webp" width="1920" height="1230" loading="lazy" alt="Inicio con las cifras del mes, la gráfica de ingresos y gastos y los próximos vencimientos. Marcados: Personalizar y Registrar movimiento."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Los dos botones de arriba</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>«Personalizar» organiza los tableros a tu gusto. Lo explica la siguiente sección.</span></li>
+   <li class="m"><b class="n">2</b><span>«Registrar movimiento» te lleva a Tesorería para anotar una entrada o salida de dinero.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Al 24 de noviembre entraron <span class="num">$ 108.406.200</span>, salieron <span class="num">$ 78.269.658</span> en gastos y costos y la utilidad va en <span class="num">$ 30.136.542</span>, un margen del 28 %.</p><p>Debajo de cada cifra ves cómo va frente al mismo día del mes anterior: los ingresos van 16 % arriba de lo que llevaban al 24 de octubre.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Las cifras solo cuentan lo contabilizado. Un borrador no suma hasta que lo contabilices.</span></p>
+</section>
+
+<section class="mod" id="personalizar" data-k="personalizar inicio tableros mover tamaño quitar agregar restablecer deshacer listo">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-grid"/></svg></span><div><h2>Inicio a tu medida</h2><p>Cada persona arma su propio Inicio en cada empresa: qué tableros ver, en qué orden y de qué tamaño. Lo que cambies no afecta a tus compañeros.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Inicio › Personalizar</span></div><button type="button"><img src="/guia/img/personalizar.webp" width="1920" height="1230" loading="lazy" alt="Inicio en modo Personalizar: tableros con manija para mover, control de tamaño, botón para quitar, catálogo Agregar tableros y botón Listo."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se hace</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Arrastra desde ⠿ para mover un tablero. En el celular, mantén el dedo encima y arrástralo.</span></li>
+   <li class="m"><b class="n">2</b><span>Toca un tablero para elegir su tamaño: Pequeño, Mediano, Grande o Completo. También puedes arrastrar la esquina.</span></li>
+   <li class="m"><b class="n">3</b><span>La × quita el tablero.</span></li>
+   <li class="m"><b class="n">4</b><span>En «Agregar tableros» están todos los disponibles; toca + para sumar uno.</span></li>
+   <li class="m"><b class="n">5</b><span>Toca «Listo». Todo se guarda solo.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>María no maneja la nómina: quita ese tablero y sube «Cartera por edades» al primer lugar. Su compañero sigue viendo el Inicio de siempre.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>«Restablecer» vuelve al Inicio original, y se puede deshacer. Solo aparecen tableros de los módulos encendidos en Tu panel.</span></p>
+</section>
+
+<section class="mod" id="pendientes" data-k="pendientes campana avisos vencidas borrador alertas notificaciones">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-bell"/></svg></span><div><h2>Pendientes</h2><p>La campana de arriba cuenta lo que necesita atención. Tócala para ver la lista y entrar directo a cada cosa.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Pendientes</span></div><button type="button"><img src="/guia/img/pendientes.webp" width="1536" height="990" loading="lazy" alt="Lista de pendientes abierta desde la campana: facturas vencidas, facturas de proveedor vencidas, productos con poco inventario y asientos en borrador."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>Aquí hay 4 pendientes: 9 facturas vencidas por <span class="num">$ 104.769.822</span>, 2 facturas de proveedor vencidas por <span class="num">$ 69.783.277</span>, 2 productos con poco inventario y 2 asientos en borrador, que no cuentan en los reportes hasta que los contabilices.</p></div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>El Inicio también te recuerda si falta cerrar o conciliar el mes anterior.</span></p>
+</section>
+
+<p class="grp">Tu negocio</p>
+
+<section class="mod" id="terceros" data-k="terceros clientes proveedores nit cedula correo email contacto datos tributarios">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-id"/></svg></span><div><h2>Terceros: clientes y proveedores</h2><p>Es la libreta de contactos de la empresa. Con los datos tributarios de cada uno, SimplyCount propone el IVA y las retenciones de cada factura.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Terceros</span></div><button type="button"><img src="/guia/img/terceros.webp" width="1536" height="1140" loading="lazy" alt="Lista de terceros con tipo, ciudad, datos tributarios y lo que debe cada uno. Marcado: Nuevo tercero."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se crea uno</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Toca «Nuevo tercero».</span></li>
+   <li><b class="n">2</b><span>Escribe el nombre, el documento (NIT o cédula), la ciudad y sus datos tributarios.</span></li>
+   <li><b class="n">3</b><span>Agrega su correo si le vas a enviar facturas.</span></li>
+   <li><b class="n">4</b><span>Guarda.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Ferretería El Puerto SAS, NIT 901.245.876-5, de Soledad y responsable de IVA, le debe hoy a la empresa <span class="num">$ 62.003.039</span>. Esa cifra sale sola de sus facturas y cobros.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Crea cada tercero una sola vez. Si queda repetido, sus facturas se reparten entre dos fichas.</span></p>
+</section>
+
+<section class="mod" id="productos" data-k="productos servicios precio iva catalogo codigo inventario">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-tag"/></svg></span><div><h2>Productos y servicios</h2><p>Lo que vendes. Al elegirlo en una factura, el precio, el IVA y la cuenta de ingreso se llenan solos.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Productos y servicios</span></div><button type="button"><img src="/guia/img/productos.webp" width="1536" height="1140" loading="lazy" alt="Catálogo de productos y servicios con precio sin IVA, tarifa de IVA, inventario y cuenta de ingreso. Marcado: Nuevo producto o servicio."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se crea uno</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Toca «Nuevo producto o servicio».</span></li>
+   <li><b class="n">2</b><span>Escribe el nombre, el código, el precio sin IVA y la tarifa de IVA.</span></li>
+   <li><b class="n">3</b><span>Si lo guardas en bodega, actívale el control de inventario.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>«Café molido 500 g» (código CAF-002) vale <span class="num">$ 21.900</span> sin IVA, tiene IVA del 5 % y hay 157 unidades. Al facturarlo, la app pone el precio y el IVA sola.</p></div>
+ </div>
+</section>
+
+<section class="mod" id="ventas" data-k="facturas venta facturar cliente correo enviar pdf imprimir borrador contabilizar credito contado anular dian electronica">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-file"/></svg></span><div><h2>Facturas de venta</h2><p>Aquí registras cada venta. SimplyCount hace el asiento contable y suma la factura a lo que te debe el cliente.</p></div></div>
+ <p class="note warn"><svg class="i"><use href="#i-alert"/></svg><span><b>Mientras se activa la facturación electrónica,</b> registras aquí la factura que ya emitiste en tu proveedor o en el portal de la DIAN, con el mismo número.</span></p>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Ventas › Facturas</span></div><button type="button"><img src="/guia/img/facturas.webp" width="1536" height="1140" loading="lazy" alt="Lista de facturas de venta con filtros por estado y fechas. Marcado: Nueva factura."></button><figcaption>La lista muestra el estado de cada factura. Los filtros de arriba separan las que están por cobrar, vencidas, pagadas, en borrador o anuladas.</figcaption></figure>
+ <h3>Registrar una factura</h3>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Ventas › Nueva factura</span></div><button type="button"><img src="/guia/img/factura-nueva.webp" width="1536" height="1350" loading="lazy" alt="Formulario de nueva factura de venta. Marcados: Cliente, Productos y servicios y Guardar y contabilizar."></button></figure>
+ <div class="how"><ol class="steps">
+  <li class="m"><b class="n">1</b><span>Elige el cliente. Revisa el número, la fecha y la forma de pago: a crédito, con su plazo, o de contado.</span></li>
+  <li class="m"><b class="n">2</b><span>Agrega los productos o servicios y la cantidad. El IVA, las retenciones y los totales se calculan solos.</span></li>
+  <li class="m"><b class="n">3</b><span>Toca «Guardar y contabilizar». Si todavía no está lista, usa «Guardar borrador».</span></li>
+ </ol></div>
+ <h3 style="margin-top:26px">Una factura ya registrada</h3>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Ventas › Factura FE 1079</span></div><button type="button"><img src="/guia/img/factura.webp" width="1536" height="1350" loading="lazy" alt="Factura FE 1079 contabilizada, con total, retenciones, cobrado, saldo por cobrar, detalle y asiento contable. Marcados: Registrar cobro, Descargar PDF y Enviar por correo."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Lo que puedes hacer</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>«Registrar cobro» cuando el cliente pague.</span></li>
+   <li class="m"><b class="n">2</b><span>«Descargar PDF» para guardarla o imprimirla.</span></li>
+   <li class="m"><b class="n">3</b><span>«Enviar por correo» le manda al cliente un resumen con fecha, productos, total y saldo.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>FE 1079 a Ferretería El Puerto SAS: 177 resmas de papel a <span class="num">$ 18.500</span> son <span class="num">$ 3.274.500</span>; con el IVA del 19 % (<span class="num">$ 622.155</span>) el total es <span class="num">$ 3.896.655</span>.</p><p>El cliente retiene <span class="num">$ 81.863</span> y los paga a la DIAN por la empresa, así que por cobrar quedan <span class="num">$ 3.814.792</span>, con vencimiento el 19 de diciembre.</p></div>
+ </div>
+ <p class="note warn"><svg class="i"><use href="#i-alert"/></svg><span>El correo es un resumen: no reemplaza la factura electrónica de la DIAN. Solo se envían facturas contabilizadas, a clientes con correo en Terceros.</span></p>
+</section>
+
+<section class="mod" id="cobros" data-k="cobros recibo pago cliente abono anular transferencia banco caja">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-coin"/></svg></span><div><h2>Cobros</h2><p>El dinero que te pagan tus clientes y las facturas a las que se aplicó. Cada cobro baja lo que el cliente debe y entra a tu banco o caja.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Ventas › Cobros</span></div><button type="button"><img src="/guia/img/cobros.webp" width="1536" height="1140" loading="lazy" alt="Lista de cobros con fecha, cliente, valor recibido, retenciones y valor aplicado a facturas. Marcado: Registrar cobro."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se registra</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Toca «Registrar cobro».</span></li>
+   <li><b class="n">2</b><span>Elige el cliente, la fecha, el valor y el banco o la caja donde entró el dinero.</span></li>
+   <li><b class="n">3</b><span>Indica a qué factura o facturas se aplica y guarda.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>RC-0061: el 12 de noviembre Restaurante Sabor Costeño SAS pagó <span class="num">$ 2.000.000</span> por transferencia a Bancolombia corriente, y todo se aplicó a sus facturas.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Si un cobro quedó mal, usa «Anular» y regístralo de nuevo.</span></p>
+</section>
+
+<section class="mod" id="cartera" data-k="cartera deben vencidas edades cobrar primero deterioro provision castigo">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-clock"/></svg></span><div><h2>Cartera y deterioro</h2><p>Lo que tus clientes te deben, ordenado por los días que lleva vencida cada factura. Te dice a quién cobrarle primero.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Ventas › Cartera</span></div><button type="button"><img src="/guia/img/cartera.webp" width="1536" height="1140" loading="lazy" alt="Cartera con total por cobrar, vencido, deterioro y castigado, la cartera por edades y la lista Para cobrar primero."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>Con corte al 24 de noviembre hay <span class="num">$ 282.143.860</span> por cobrar en 22 facturas. De eso, <span class="num">$ 104.769.822</span> ya está vencido (37,1 %) y <span class="num">$ 39.215.181</span> lleva más de 90 días.</p><p>Encabeza «Para cobrar primero» la factura FE 1006 de Restaurante Sabor Costeño SAS, vencida hace 176 días.</p></div>
+ <h3 style="margin-top:26px">Deterioro de cartera</h3>
+ <p>Calcula cuánto de la cartera vencida probablemente no vas a cobrar y lo registra como gasto. Trae los porcentajes por edades que acepta la DIAN: 0 % hasta 3 meses de vencida, 5 % de 3 a 6 meses, 10 % de 6 a 12 meses y 15 % a más de 12 meses. Puedes cambiar el porcentaje de una factura, por ejemplo si el cliente entró en reorganización.</p>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Cartera › Deterioro</span></div><button type="button"><img src="/guia/img/deterioro.webp" width="1536" height="1140" loading="lazy" alt="Deterioro de cartera con la fecha del cálculo, el método por edades, los porcentajes y el resultado."></button></figure>
+ <div class="how"><ol class="steps">
+  <li><b class="n">1</b><span>Elige la fecha del cálculo.</span></li>
+  <li><b class="n">2</b><span>Revisa el método y los porcentajes.</span></li>
+  <li><b class="n">3</b><span>Toca «Registrar deterioro». Si no hay cambios frente al último cálculo, el botón queda apagado.</span></li>
+ </ol></div>
+</section>
+
+<section class="mod" id="compras" data-k="compras gastos proveedores facturas de proveedor pagos egresos retencion abono por pagar">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-cart"/></svg></span><div><h2>Compras y pagos</h2><p>Todo lo que te facturan tus proveedores (mercancía, servicios y gastos) y lo que les pagas.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Compras › Facturas de proveedor</span></div><button type="button"><img src="/guia/img/compras.webp" width="1536" height="1140" loading="lazy" alt="Lista de facturas de proveedor con fecha, vencimiento, total, saldo por pagar y estado. Marcado: Nueva factura."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Registrar una compra</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Toca «Nueva factura». Elige el proveedor y escribe el número de su factura, la fecha y lo que compraste.</span></li>
+   <li><b class="n">2</b><span>Guárdala y contabilízala. Queda por pagar hasta que registres el pago.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>FC-0026: Papeles del Norte SAS facturó <span class="num">$ 13.358.100</span> el 16 de noviembre (su factura PA-3414), a pagar el 16 de diciembre.</p><p>La empresa le retuvo <span class="num">$ 282.230</span> de retención en la fuente, el 2,5 % de la compra sin IVA, así que por pagar quedan <span class="num">$ 13.075.870</span>.</p></div>
+ </div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Compras › Pagos</span></div><button type="button"><img src="/guia/img/pagos.webp" width="1536" height="1140" loading="lazy" alt="Lista de pagos a proveedores con comprobante, fecha, proveedor, cuenta de donde salió y valor. Marcado: Registrar pago."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Registrar un pago</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Toca «Registrar pago», elige el proveedor, la factura y la cuenta de donde sale el dinero.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>CE-0039: el 15 de noviembre salieron <span class="num">$ 16.388.000</span> de Bancolombia corriente para Papeles del Norte SAS, como abono a su factura PA-3358.</p></div>
+ </div>
+</section>
+
+<section class="mod" id="inventario" data-k="inventario existencias kardex conteo ajuste stock minimo costo promedio bodega">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-box"/></svg></span><div><h2>Inventario</h2><p>Cuánto tienes de cada producto, cuánto te costó y cuándo reponer. Cada compra, venta y ajuste lo mueve solo.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Inventario › Existencias</span></div><button type="button"><img src="/guia/img/inventario.webp" width="1536" height="1140" loading="lazy" alt="Inventario con valor total, productos con stock bajo, costo de ventas, margen y la tabla de existencias. Marcados: Ajuste por conteo y Registrar compra."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Lo que puedes hacer</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>«Ajuste por conteo»: corriges la cantidad cuando el conteo físico no coincide.</span></li>
+   <li class="m"><b class="n">2</b><span>«Registrar compra»: entra mercancía.</span></li>
+   <li><b class="n">3</b><span>«Inventario inicial»: lo que tenías al empezar.</span></li>
+   <li><b class="n">4</b><span>«Kardex»: el historial de entradas y salidas de cada producto.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Hay 157 unidades de «Café molido 500 g» a un costo promedio de <span class="num">$ 13.276</span>. El mínimo es 30, así que está al día.</p><p>Todo el inventario vale <span class="num">$ 26.423.382</span>, lo mismo que la cuenta 1435 Mercancías: la app y la contabilidad cuadran.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Si cuentas 150 unidades y la app dice 157, registra un ajuste por conteo para dejar 150. Así el valor y la contabilidad quedan iguales a lo que hay en bodega.</span></p>
+</section>
+
+<section class="mod" id="tesoreria" data-k="tesoreria bancos caja saldos entradas salidas movimientos dinero registrar movimiento nequi">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-bank"/></svg></span><div><h2>Tesorería</h2><p>Tus bancos y cajas: cuánto había, cuánto entró, cuánto salió y cuánto hay en cada cuenta.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Tesorería</span></div><button type="button"><img src="/guia/img/tesoreria.webp" width="1536" height="1140" loading="lazy" alt="Tesorería con el saldo inicial, entradas, salidas y saldo final de cada banco y caja."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se usa</h3><ol class="steps">
+   <li><b class="n">1</b><span>Elige el periodo: este mes, el anterior, el año o unas fechas.</span></li>
+   <li><b class="n">2</b><span>Revisa el saldo de cada cuenta.</span></li>
+   <li><b class="n">3</b><span>En «Entrada o salida de dinero» anotas lo que no viene de una factura, como una comisión del banco.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>En noviembre, Bancolombia corriente empezó con <span class="num">$ 58.497.266</span>, entraron <span class="num">$ 89.131.501</span>, salieron <span class="num">$ 40.565.300</span> y quedan <span class="num">$ 107.063.467</span>.</p><p>Entre las 4 cuentas hay <span class="num">$ 156.322.002</span>, la misma cifra de «Caja y bancos» en el Inicio.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>La franja de arriba recuerda registrar los movimientos del día: los saldos no incluyen lo de hoy hasta que lo anotes.</span></p>
+</section>
+
+<section class="mod" id="nomina" data-k="nomina empleados liquidar salario desprendibles prestaciones aportes salud pension auxilio de transporte pila">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-case"/></svg></span><div><h2>Nómina</h2><p>Calcula el pago de cada empleado, los aportes y las prestaciones, y genera los desprendibles.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Nómina</span></div><button type="button"><img src="/guia/img/nomina.webp" width="1536" height="1230" loading="lazy" alt="Inicio de nómina con el próximo periodo, empleados activos, total pagado, costo total e indicadores del año. Marcados: Empleados e Ir a liquidar."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se hace</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>En «Empleados» registra a cada persona con su salario y si tiene auxilio de transporte.</span></li>
+   <li class="m"><b class="n">2</b><span>«Ir a liquidar»: la app calcula el periodo.</span></li>
+   <li><b class="n">3</b><span>Revisa la liquidación y contabilízala.</span></li>
+   <li><b class="n">4</b><span>En «Desprendibles» imprime o guarda en PDF el comprobante de cada empleado.</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>En el último periodo, los 5 empleados recibieron <span class="num">$ 14.577.246</span> netos y a la empresa le costaron <span class="num">$ 21.529.882</span> con aportes y prestaciones.</p></div>
+ </div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Nómina › Desprendibles</span></div><button type="button"><img src="/guia/img/desprendibles.webp" width="1536" height="1230" loading="lazy" alt="Desprendible de pago de octubre con lo devengado, las deducciones de salud y pensión y el neto a pagar."></button><figcaption>Andrés Felipe Mendoza Ríos gana <span class="num">$ 5.200.000</span>. En octubre se le descontó el 4 % de salud y el 4 % de pensión (<span class="num">$ 208.000</span> cada uno) y recibió <span class="num">$ 4.784.000</span>.</figcaption></figure>
+</section>
+
+<p class="grp">Contabilidad</p>
+
+<section class="mod" id="impuestos" data-k="impuestos iva retencion en la fuente reteica dian declarar pagar cuatrimestral">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-scale"/></svg></span><div><h2>Impuestos</h2><p>Cuánto le debes a la DIAN por IVA y retenciones, calculado con tus propios documentos.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Impuestos</span></div><button type="button"><img src="/guia/img/impuestos.webp" width="1536" height="1230" loading="lazy" alt="Impuestos con el IVA del periodo, lo pendiente, lo pagado, la retención del mes y la tabla del IVA cuatrimestral."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>De mayo a agosto la empresa cobró <span class="num">$ 74.846.994</span> de IVA en sus ventas, pagó <span class="num">$ 45.279.899</span> en sus compras y le retuvieron <span class="num">$ 2.760.467</span>. Por eso pagó <span class="num">$ 26.806.628</span>, el 14 de septiembre.</p><p>El IVA de septiembre a diciembre va en <span class="num">$ 20.646.291</span> y sigue corriendo porque el periodo no ha terminado.</p></div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>«Exportar a Excel» descarga estos valores para revisarlos o compartirlos con tu contador.</span></p>
+</section>
+
+<section class="mod" id="fe" data-k="facturacion electronica dian certificado firma digital p12 pfx clave numeracion resolucion muisca habilitacion">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-send"/></svg></span><div><h2>Facturación electrónica</h2><p>Se configura una vez, en cinco pasos. Cuando esté lista, SimplyCount enviará tus facturas y tu nómina a la DIAN.</p></div></div>
+ <p class="note warn"><svg class="i"><use href="#i-alert"/></svg><span><b>Por ahora no se envía nada a la DIAN.</b> Sigue emitiendo tus facturas donde lo haces hoy y regístralas en Ventas con el mismo número.</span></p>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Facturación electrónica</span></div><button type="button"><img src="/guia/img/fe.webp" width="1536" height="1230" loading="lazy" alt="Facturación electrónica con los cinco pasos y el paso del certificado digital: archivo, clave y el botón Validar y guardar."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Los cinco pasos</h3><ol class="steps">
+   <li><b class="n">1</b><span>Datos de la empresa.</span></li>
+   <li><b class="n">2</b><span>Certificado digital: el dueño sube el archivo .p12 o .pfx con su clave. La app revisa que la clave lo abra, que esté vigente y que sea de esta empresa.</span></li>
+   <li><b class="n">3</b><span>Inscripción en la DIAN.</span></li>
+   <li><b class="n">4</b><span>Pruebas con la DIAN.</span></li>
+   <li><b class="n">5</b><span>Numeración: la registra el dueño.</span></li>
+  </ol></div>
+  <div class="ex"><h3>¿Dónde compro el certificado?</h3><p>En una entidad de certificación acreditada por la ONAC. Pide un «certificado de firma digital para facturación electrónica, de persona jurídica», a nombre de la empresa y con su mismo NIT, en token virtual (archivo .p12), no en token físico (USB).</p><p>SimplyCount te avisa un mes antes de que venza.</p></div>
+ </div>
+</section>
+
+<section class="mod" id="asientos" data-k="asientos contables debito credito cuadra contabilizar borrador cuentas puc">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-book"/></svg></span><div><h2>Asientos</h2><p>Aquí se anota cualquier operación que no sale de una factura, un cobro o un pago. Las facturas hacen su asiento solas.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Asientos › Nuevo asiento</span></div><button type="button"><img src="/guia/img/asientos.webp" width="1536" height="1290" loading="lazy" alt="Nuevo asiento para el pago del teléfono: Teléfono al débito y Caja general al crédito por 185.000, con el aviso de que cuadra. Marcados: Descripción, Cuenta y Contabilizar asiento."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se hace</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Pon la fecha y una descripción clara.</span></li>
+   <li class="m"><b class="n">2</b><span>Elige las cuentas y escribe cada valor en la columna de débito o de crédito. Debajo de cada línea la app te dice qué aumenta o disminuye.</span></li>
+   <li class="m"><b class="n">3</b><span>Cuando diga «Cuadra», toca «Contabilizar asiento».</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>Pago del teléfono de noviembre en efectivo: Teléfono (513525) al débito por <span class="num">$ 185.000</span>, porque el gasto aumenta, y Caja general al crédito por <span class="num">$ 185.000</span>, porque sale dinero de la caja.</p><p>Débitos y créditos suman lo mismo, así que cuadra.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>¿Dudas? Abre «¿Cómo se hace un asiento? Guía rápida» en la misma pantalla, o toca la (i) de cada campo.</span></p>
+</section>
+
+<section class="mod" id="estados" data-k="balance de prueba libro mayor estados financieros activo pasivo patrimonio utilidad reportes excel pdf">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-bars"/></svg></span><div><h2>Balance de prueba y estados financieros</h2><p>Los reportes de la contabilidad. Solo cuentan los asientos contabilizados, y todos se exportan a Excel o se imprimen en PDF.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Estados financieros</span></div><button type="button"><img src="/guia/img/estados.webp" width="1536" height="1230" loading="lazy" alt="Estados financieros con activo, pasivo, patrimonio, utilidad del periodo y el estado de situación financiera."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>Al 24 de noviembre la empresa tiene <span class="num">$ 500.265.260</span> (activo), debe <span class="num">$ 165.825.574</span> (pasivo) y lo que es de los socios suma <span class="num">$ 334.439.686</span> (patrimonio). En lo que va del año ganó <span class="num">$ 66.332.441</span>.</p></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Balance de prueba y libro mayor</span></div><button type="button"><img src="/guia/img/balance.webp" width="1536" height="1140" loading="lazy" alt="Balance de prueba con saldo anterior, débitos, créditos y saldo final de cada cuenta, y el aviso de que cuadra."></button><figcaption>El balance de prueba muestra cada cuenta con sus movimientos. Arriba debe decir «Cuadra: débitos = créditos».</figcaption></figure>
+</section>
+
+<section class="mod" id="rentabilidad" data-k="rentabilidad margen utilidad ventas producto cliente ganancia de cada 100">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-trend"/></svg></span><div><h2>Rentabilidad</h2><p>Cuánto te queda de lo que vendes y de dónde sale la utilidad. También la ves por producto y por cliente.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Rentabilidad</span></div><button type="button"><img src="/guia/img/rentabilidad.webp" width="1536" height="1230" loading="lazy" alt="Rentabilidad con ventas, utilidad bruta, operacional y neta, la utilidad por mes y De cada 100 pesos que vendes."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>En 2026 la empresa vendió <span class="num">$ 766.985.000</span>. De cada <span class="num">$ 100</span> que vendió, <span class="num">$ 61,3</span> se fueron en el costo de lo vendido y <span class="num">$ 30,4</span> en gastos de administración y ventas. Le quedan <span class="num">$ 8,6</span>.</p></div>
+</section>
+
+<section class="mod" id="conciliacion" data-k="conciliacion bancaria extracto banco diferencia cuadra marcar conciliados">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-swap"/></svg></span><div><h2>Conciliación bancaria</h2><p>Compara el extracto del banco con lo que dice la app y marca los movimientos que ya aparecen en el banco.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Conciliación bancaria</span></div><button type="button"><img src="/guia/img/conciliacion.webp" width="1536" height="1230" loading="lazy" alt="Conciliación de Bancolombia corriente al 31 de octubre: saldo en libros y saldo del extracto iguales, diferencia cero y la lista de movimientos sin conciliar. Marcados: Cuenta, Saldo según el extracto y Marcar como conciliados."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se hace</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Elige la cuenta y la fecha de corte del extracto.</span></li>
+   <li class="m"><b class="n">2</b><span>Escribe el saldo que dice el extracto.</span></li>
+   <li class="m"><b class="n">3</b><span>Marca los movimientos que ya aparecen en el extracto y toca «Marcar como conciliados».</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>El extracto de Bancolombia corriente al 31 de octubre dice <span class="num">$ 58.497.266</span>. La app tiene lo mismo, así que la diferencia es <span class="num">$ 0</span>: el banco y la contabilidad cuadran.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Si la diferencia no da cero, busca en el extracto el movimiento que falta en la app (una comisión, un abono) y regístralo en Tesorería.</span></p>
+</section>
+
+<section class="mod" id="cierre" data-k="cierre de mes cerrar periodo bloquear reabrir borrador historial">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-lock"/></svg></span><div><h2>Cierre de mes</h2><p>Revisa que todo esté completo y bloquea el mes, para que los informes que ya entregaste no cambien.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Cierre de mes</span></div><button type="button"><img src="/guia/img/cierre.webp" width="1536" height="1140" loading="lazy" alt="Cierre de mes con la lista Antes de cerrar, el formulario Cerrar el periodo y el historial de cierres. Marcados: Antes de cerrar y Cerrar hasta el 24 nov 2026."></button></figure>
+ <div class="two">
+  <div class="how"><h3>Cómo se hace</h3><ol class="steps">
+   <li class="m"><b class="n">1</b><span>Revisa la lista «Antes de cerrar»: asientos y facturas en borrador, conciliación, nómina, deterioro e inventario. Cada punto tiene su botón para resolverlo.</span></li>
+   <li class="m"><b class="n">2</b><span>Elige hasta qué fecha cerrar, agrega una nota si quieres y toca «Cerrar hasta…».</span></li>
+  </ol></div>
+  <div class="ex"><h3>Ejemplo</h3><p>La empresa tiene cerrado hasta el 31 de octubre. Para cerrar noviembre le faltan 2 asientos en borrador (con ellos no se puede cerrar) y 19 movimientos del banco por conciliar.</p></div>
+ </div>
+ <p class="note"><svg class="i"><use href="#i-lock"/></svg><span>Después de cerrar, nadie puede registrar, editar ni anular nada con esa fecha o antes. Solo el dueño puede reabrir el último cierre.</span></p>
+</section>
+
+<section class="mod" id="bitacora" data-k="bitacora historial quien cuando cambios auditoria registro descargas acceso">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-clock"/></svg></span><div><h2>Bitácora</h2><p>Todo lo que se hace en la empresa: quién, cuándo y qué cambió, incluidas las descargas de reportes. Nadie la puede editar ni borrar.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Bitácora</span></div><button type="button"><img src="/guia/img/bitacora.webp" width="1536" height="1140" loading="lazy" alt="Bitácora con filtros por persona, módulo y acción, y dos registros de Ana Martínez."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>Ana Martínez, la contadora, entró con contraseña desde Chrome en Windows y después cerró octubre con la nota «Octubre revisado». Puedes filtrar por persona, módulo o acción y exportar a Excel.</p></div>
+</section>
+
+<p class="grp">Cuenta personal</p>
+
+<section class="mod" id="personal" data-k="cuenta personal persona natural renta declarar topes uvt patrimonio ingresos facturas electronicas xml zip rut">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-user"/></svg></span><div><h2>Cuenta personal y Mi renta</h2><p>Para una persona natural: sus ingresos, sus compras con factura electrónica y si debe declarar renta.</p></div></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Cuenta personal › Inicio</span></div><button type="button"><img src="/guia/img/personal.webp" width="1536" height="1230" loading="lazy" alt="Inicio de la cuenta personal de Laura Gómez con ingresos, compras, estado de la renta, los pasos y los valores del año."></button></figure>
+ <div class="how"><h3>Tus pasos</h3><ol class="steps">
+  <li><b class="n">1</b><span>Tu RUT: cuéntale a la app si tienes RUT y si eres responsable de IVA.</span></li>
+  <li><b class="n">2</b><span>Ingresos sin factura: salario, arriendos, pensión… con el valor del año.</span></li>
+  <li><b class="n">3</b><span>Facturas electrónicas: sube los XML o ZIP que te llegan al correo.</span></li>
+  <li><b class="n">4</b><span>Mi renta: indica tu patrimonio, tus consignaciones y tus consumos con tarjeta.</span></li>
+ </ol></div>
+ <figure class="shot"><div class="bar"><i></i><i></i><i></i><span>Mi renta</span></div><button type="button"><img src="/guia/img/renta.webp" width="1536" height="1230" loading="lazy" alt="Mi renta: los topes del año con una línea por cada uno y el resultado Por ahora no llegas a los topes."></button></figure>
+ <div class="ex"><h3>Ejemplo</h3><p>En 2026 el tope de ingresos es 1.400 UVT (<span class="num">$ 73.323.600</span>) y el de patrimonio, 4.500 UVT (<span class="num">$ 235.683.000</span>). Basta con superar uno para tener que declarar. La pantalla compara tus datos con cada tope.</p></div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>Es una orientación con los datos que registraste. Revísala con tu contador antes de declarar.</span></p>
+</section>
+
+<p class="grp">Ayuda</p>
+
+<section class="mod" id="errores" data-k="errores problemas mensajes soluciones no puedo no deja falla">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-alert"/></svg></span><div><h2>Errores comunes y cómo solucionarlos</h2><p>Los mensajes aparecen tal como los ves en la app. Al lado está qué significan y qué hacer.</p></div></div>
+ <div class="errs">
+  <div class="err"><span class="area">Entrar</span><div class="see"><span class="red">Correo o contraseña incorrectos.</span></div><dl><dt>Qué pasa</dt><dd>El correo o la contraseña no coinciden.</dd><dt>Qué hacer</dt><dd>Revisa mayúsculas y que sea el correo con el que te invitaron. Si no la recuerdas, toca «¿Olvidaste tu contraseña?».</dd></dl></div>
+  <div class="err"><span class="area">Ventas</span><div class="see"><span class="off">Enviar por correo</span> <span style="color:var(--ink2);font-size:13.5px">(el botón aparece apagado)</span></div><dl><dt>Qué pasa</dt><dd>El cliente no tiene correo en Terceros.</dd><dt>Qué hacer</dt><dd>Abre Terceros, edita el cliente, agrega su correo y vuelve a la factura.</dd></dl></div>
+  <div class="err"><span class="area">Ventas</span><div class="see"><span class="red">Solo se envían facturas contabilizadas</span></div><dl><dt>Qué pasa</dt><dd>La factura sigue en borrador.</dd><dt>Qué hacer</dt><dd>Contabilízala y después envíala.</dd></dl></div>
+  <div class="err"><span class="area">Ventas</span><div class="see"><span class="red">Escribe el número de la factura</span></div><dl><dt>Qué pasa</dt><dd>Falta el número.</dd><dt>Qué hacer</dt><dd>Escribe el mismo número con que la emitiste en tu proveedor o en el portal de la DIAN, por ejemplo FE 1084.</dd></dl></div>
+  <div class="err"><span class="area">Correo</span><div class="see">El cliente dice que no le llegó el correo.</div><dl><dt>Qué pasa</dt><dd>Puede estar en spam o la dirección puede estar mal escrita.</dd><dt>Qué hacer</dt><dd>Pídele que revise spam, confirma el correo en Terceros y vuelve a enviarlo. Si sigue sin llegar, avísanos.</dd></dl></div>
+  <div class="err"><span class="area">Asientos</span><div class="see"><span class="red">Faltan $ 5.000 en créditos para que cuadre.</span></div><dl><dt>Qué pasa</dt><dd>Los débitos y los créditos no suman lo mismo.</dd><dt>Qué hacer</dt><dd>Revisa los valores. El asiento solo se contabiliza cuando cuadra.</dd></dl></div>
+  <div class="err"><span class="area">Cierre</span><div class="see"><span class="red">El periodo está cerrado hasta el 31/10/2026: no se puede registrar ni cambiar nada con esa fecha o antes. Usa una fecha posterior o pide al dueño que reabra el periodo.</span></div><dl><dt>Qué pasa</dt><dd>Ese mes ya se cerró.</dd><dt>Qué hacer</dt><dd>Usa una fecha posterior. Si de verdad hay que corregir ese mes, pide al dueño que reabra el periodo.</dd></dl></div>
+  <div class="err"><span class="area">Permisos</span><div class="see"><span class="red">No tienes permiso para anular facturas en esta empresa</span></div><dl><dt>Qué pasa</dt><dd>Tu rol no permite esa acción; por ejemplo, eres Lector.</dd><dt>Qué hacer</dt><dd>Pide al dueño que revise tu rol en «Usuarios de la empresa».</dd></dl></div>
+  <div class="err"><span class="area">Inventario</span><div class="see"><span class="red">No hay suficiente inventario de «Café molido 500 g»: tienes 157 y necesitas 200. Registra la compra o el inventario inicial primero.</span></div><dl><dt>Qué pasa</dt><dd>Vas a sacar más unidades de las que hay.</dd><dt>Qué hacer</dt><dd>Registra primero la compra o el inventario inicial, o corrige la cantidad.</dd></dl></div>
+  <div class="err"><span class="area">Nómina</span><div class="see"><span class="red">Faltan la UVT, el salario mínimo y el auxilio de transporte de 2027 en SimplyCount. No calculamos con valores de otro año; te avisamos cuando quede cargado.</span></div><dl><dt>Qué pasa</dt><dd>Los valores del nuevo año todavía no están aprobados.</dd><dt>Qué hacer</dt><dd>Espera el aviso. Mientras falten, no se liquida nómina de ese año.</dd></dl></div>
+  <div class="err"><span class="area">Inicio</span><div class="see">Salario mínimo 2027 · <span class="tag">Por confirmar</span></div><dl><dt>Qué pasa</dt><dd>Ese valor del año aún no está aprobado.</dd><dt>Qué hacer</dt><dd>Es normal al empezar el año. Se actualiza solo cuando se confirme.</dd></dl></div>
+  <div class="err"><span class="area">Facturación electrónica</span><div class="see"><span class="red">La clave no abre el certificado. Revísala: distingue mayúsculas y minúsculas.</span></div><dl><dt>Qué pasa</dt><dd>La clave no corresponde al archivo.</dd><dt>Qué hacer</dt><dd>Escribe la clave que creaste al descargar el certificado.</dd></dl></div>
+  <div class="err"><span class="area">Facturación electrónica</span><div class="see"><span class="red">El certificado ya venció; pide uno nuevo a la entidad de certificación</span></div><dl><dt>Qué pasa</dt><dd>El certificado ya no está vigente.</dd><dt>Qué hacer</dt><dd>Compra uno nuevo y súbelo con su clave.</dd></dl></div>
+  <div class="err"><span class="area">Facturación electrónica</span><div class="see"><span class="red">Ese archivo no parece un certificado digital (.p12 o .pfx)</span></div><dl><dt>Qué pasa</dt><dd>Subiste otro tipo de archivo.</dd><dt>Qué hacer</dt><dd>Sube el archivo .p12 o .pfx que te envió la entidad por correo.</dd></dl></div>
+  <div class="err"><span class="area">Facturación electrónica</span><div class="see"><span class="warnbox">No encontré el NIT de la empresa dentro del certificado. Confirma con la entidad que sea el certificado de facturación electrónica de esta empresa.</span></div><dl><dt>Qué pasa</dt><dd>El certificado puede ser de otra empresa o de una persona natural.</dd><dt>Qué hacer</dt><dd>Confírmalo con la entidad antes de seguir.</dd></dl></div>
+  <div class="err"><span class="area">Menú</span><div class="see">No veo un módulo en el menú.</div><dl><dt>Qué pasa</dt><dd>Está apagado para la empresa.</dd><dt>Qué hacer</dt><dd>Pide al dueño o al contador que lo encienda en «Tu panel».</dd></dl></div>
+  <div class="err"><span class="area">Inicio</span><div class="see">Mi Inicio se ve distinto al de mi compañero.</div><dl><dt>Qué pasa</dt><dd>Cada persona arma su propio Inicio.</dd><dt>Qué hacer</dt><dd>Es lo esperado. Toca «Personalizar» y luego «Restablecer» si quieres volver al original.</dd></dl></div>
+ </div>
+</section>
+
+<section class="mod" id="glosario" data-k="glosario palabras significado que es definicion terminos">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-book"/></svg></span><div><h2>Glosario</h2><p>Las palabras que más vas a ver, en lenguaje sencillo.</p></div></div>
+ <dl class="glo">
+  <div><dt>Contabilizar</dt><dd>Confirmar un documento para que cuente en la contabilidad y en los reportes.</dd></div>
+  <div><dt>Borrador</dt><dd>Algo guardado que todavía no cuenta en los reportes. Se puede editar o borrar.</dd></div>
+  <div><dt>Tercero</dt><dd>Un cliente o proveedor con el que la empresa tiene movimientos.</dd></div>
+  <div><dt>Cartera</dt><dd>Lo que los clientes le deben a la empresa.</dd></div>
+  <div><dt>Retención en la fuente</dt><dd>Parte de un pago que quien paga le entrega a la DIAN como anticipo de los impuestos de quien recibe.</dd></div>
+  <div><dt>Asiento</dt><dd>El registro contable de una operación, con débitos y créditos que deben sumar lo mismo.</dd></div>
+  <div><dt>Débito y crédito</dt><dd>Las dos columnas de todo asiento. En cada asiento, el total de débitos es igual al de créditos.</dd></div>
+  <div><dt>Conciliar</dt><dd>Comparar el extracto del banco con lo registrado y marcar lo que coincide.</dd></div>
+  <div><dt>Cierre de mes</dt><dd>Bloquear un periodo para que nadie cambie lo que ya se revisó o se entregó.</dd></div>
+  <div><dt>Deterioro de cartera</dt><dd>La parte de la cartera vencida que probablemente no se va a cobrar, registrada como gasto.</dd></div>
+  <div><dt>UVT</dt><dd>Unidad de Valor Tributario. La fija la DIAN cada año para calcular topes e impuestos. En 2026 vale <span class="num">$ 52.374</span>.</dd></div>
+  <div><dt>Kardex</dt><dd>El historial de entradas y salidas de cada producto, con su costo.</dd></div>
+ </dl>
+</section>
+
+<section class="mod" id="ayuda" data-k="ayuda soporte contacto contador soporte problema">
+ <div class="mh"><span class="ic"><svg class="i"><use href="#i-help"/></svg></span><div><h2>¿Necesitas ayuda?</h2><p>Escribe a tu contador o al equipo de SimplyCount.</p></div></div>
+ <div class="help"><b>Para resolverlo rápido, cuéntanos:</b><ol><li>Qué estabas haciendo.</li><li>En qué pantalla estabas y en qué empresa.</li><li>El mensaje exacto que apareció. Una captura de pantalla ayuda mucho.</li></ol></div>
+</section>
+
+<p class="note" id="none" hidden><svg class="i"><use href="#i-search"/></svg><span>No encontramos esa palabra. Prueba con otra, como «factura», «correo» o «cierre».</span></p>
+<footer>SimplyCount · Guía para clientes · Actualizada en diciembre de 2026</footer>
+</main>
+</div>
+
+<dialog id="lb" aria-label="Captura ampliada"><button class="x" type="button" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button><div class="wrap"><img alt=""></div></dialog>
+
+<script>
+{
+const q = document.getElementById('q');
+const mods = [...document.querySelectorAll('.mod')];
+const links = [...document.querySelectorAll('.nav a')];
+const grps = [...document.querySelectorAll('.grp')];
+const none = document.getElementById('none');
+const count = document.getElementById('count');
+const intro = document.querySelector('.intro');
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const text = new Map(mods.map((m) => [m, norm(m.textContent + ' ' + (m.dataset.k || ''))]));
+
+function filtrar() {
+  const t = norm(q.value.trim());
+  const words = t.split(/\s+/).filter(Boolean);
+  let n = 0;
+  for (const m of mods) {
+    const ok = !words.length || words.every((w) => text.get(m).includes(w));
+    m.hidden = !ok;
+    if (ok) n++;
+  }
+  for (const a of links) {
+    const m = document.getElementById(a.hash.slice(1));
+    a.classList.toggle('hide', !!m && m.hidden);
+  }
+  for (const g of grps) {
+    let el = g.nextElementSibling, any = false;
+    while (el && !el.classList.contains('grp')) {
+      if (el.classList.contains('mod') && !el.hidden) any = true;
+      el = el.nextElementSibling;
+    }
+    g.hidden = !any;
+  }
+  intro.hidden = words.length > 0;
+  none.hidden = n > 0;
+  count.textContent = words.length ? (n === 1 ? '1 sección encontrada' : n + ' secciones encontradas') : '';
+}
+q.addEventListener('input', filtrar);
+q.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { const m = mods.find((x) => !x.hidden); if (m) m.scrollIntoView({ block: 'start' }); }
+});
+
+const lb = document.getElementById('lb');
+const lbImg = lb.querySelector('img');
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.shot button');
+  if (!b) return;
+  const img = b.querySelector('img');
+  lbImg.src = img.currentSrc || img.src;
+  lbImg.alt = img.alt;
+  try { lb.showModal(); } catch (err) { lb.setAttribute('open', ''); }
+});
+lb.addEventListener('click', (e) => {
+  if (e.target === lb || e.target.closest('.x')) lb.close();
+});
+
+const side = document.querySelector('.side');
+const marcar = (id) => {
+  for (const a of links) {
+    const on = a.hash === '#' + id;
+    a.setAttribute('aria-current', on ? 'true' : 'false');
+    if (on && innerWidth >= 900) {
+      const top = a.offsetTop, h = side.clientHeight;
+      if (top < side.scrollTop + 120 || top > side.scrollTop + h - 80) side.scrollTo({ top: Math.max(0, top - h / 2) });
+    }
+  }
+};
+const visto = new IntersectionObserver((entries) => {
+  for (const en of entries) if (en.isIntersecting) marcar(en.target.id);
+}, { rootMargin: '-15% 0px -75% 0px' });
+mods.forEach((m) => visto.observe(m));
+}
+</script>
+</body>
+</html>
