@@ -12,11 +12,11 @@
 /* VOICE: manual de producto, calmado y práctico; frases cortas para quien no es contador.
    IDEA: la guía se comporta como la propia app: menú oscuro a la izquierda y páginas con encabezado de ícono.
    PICTURE: captura real del Inicio en escritorio con el celular encima; cada sección trae su pantalla con los pasos marcados.
-   COLOUR and TYPE: crema #FAF9F5, tinta #141413, menta para ejemplos, violeta para los pasos marcados; Inter, como la app.
+   COLOUR and TYPE: gris azulado #f5f7fc, azul marino #121c3d e índigo #465bff, como la app; menta para ejemplos, naranja para los pasos marcados; Inter.
    LAYOUT: menú fijo de 264px desde 900px; texto hasta 880px; en el celular, cabecera oscura y fila de enlaces. */
-:root{color-scheme:light;--bg:#FAF9F5;--card:#fff;--ink:#141413;--ink2:#5e5d59;--line:#e2ded2;--soft:#F3F0E7;--mint:#16c7a2;--mint-t:#0b7a60;--mint-50:#e3f8f2;--coral-t:#c23b43;--coral-50:#ffecee;--warn-t:#9e2a31;--lav:#6b4fd8;--lav-50:#f1edff;--side:#141413;--r:14px;--sh:0 1px 2px rgba(20,20,19,.04),0 6px 20px rgba(20,20,19,.06)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121211;--card:#1c1c1a;--ink:#f3f1ea;--ink2:#b4b1a7;--line:#34332f;--soft:#252421;--mint-t:#5fdcbc;--mint-50:#12302a;--coral-t:#ff8f95;--coral-50:#3a1d21;--warn-t:#ffb4b8;--lav:#a38bff;--lav-50:#262041;--side:#0b0b0a}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#121211;--card:#1c1c1a;--ink:#f3f1ea;--ink2:#b4b1a7;--line:#34332f;--soft:#252421;--mint-t:#5fdcbc;--mint-50:#12302a;--coral-t:#ff8f95;--coral-50:#3a1d21;--warn-t:#ffb4b8;--lav:#a38bff;--lav-50:#262041;--side:#0b0b0a}
+:root{color-scheme:light;--bg:#f5f7fc;--card:#fff;--ink:#14203f;--ink2:#5b6478;--line:#e6e9f2;--soft:#eef0ff;--acc:#465bff;--mint:#16c7a2;--mint-t:#0b7a60;--mint-50:#e3f8f2;--coral-t:#c23b43;--coral-50:#ffecee;--warn-t:#9e2a31;--lav:#d9480f;--lav-50:#fff0e8;--side:#121c3d;--r:14px;--sh:0 1px 2px rgba(20,32,63,.04),0 6px 20px rgba(20,32,63,.06)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1424;--card:#162036;--ink:#eef1fb;--ink2:#a9b3cf;--line:#27324f;--soft:#1d2948;--acc:#8b95ff;--mint-t:#5fdcbc;--mint-50:#12302a;--coral-t:#ff8f95;--coral-50:#3a1d21;--warn-t:#ffb4b8;--lav:#ff8a4c;--lav-50:#3a2116;--side:#0a0f1f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1424;--card:#162036;--ink:#eef1fb;--ink2:#a9b3cf;--line:#27324f;--soft:#1d2948;--acc:#8b95ff;--mint-t:#5fdcbc;--mint-50:#12302a;--coral-t:#ff8f95;--coral-50:#3a1d21;--warn-t:#ffb4b8;--lav:#ff8a4c;--lav-50:#3a2116;--side:#0a0f1f}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:20px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
@@ -24,26 +24,26 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 a{color:inherit}
 :focus-visible{outline:3px solid var(--mint);outline-offset:2px;border-radius:6px}
 .app{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--side);color:#e8e6df;padding:18px 12px 32px;scrollbar-width:thin}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--side);color:#dfe4f2;padding:18px 12px 32px;scrollbar-width:thin}
 .brand{display:flex;gap:10px;align-items:center;text-decoration:none;padding:2px 8px 16px;color:#fff}
-.brand b{display:block;font-size:17px;line-height:1.2}.brand small{display:block;color:#a9a69c;font-size:12.5px;font-weight:500}
+.brand b{display:block;font-size:17px;line-height:1.2}.brand small{display:block;color:#9aa6c7;font-size:12.5px;font-weight:500}
 .find{position:relative;margin:0 4px 6px}
-.find input{width:100%;height:44px;border-radius:12px;border:1px solid #3b3a36;background:#1f1f1d;color:#fff;font:inherit;font-size:16px;padding:0 12px 0 40px}
-.find input::placeholder{color:#8f8c83}
-.find svg{position:absolute;left:13px;top:12px;color:#a9a69c}
+.find input{width:100%;height:44px;border-radius:12px;border:1px solid #2b3d6e;background:#1b2b57;color:#fff;font:inherit;font-size:16px;padding:0 12px 0 40px}
+.find input::placeholder{color:#8e9ab8}
+.find svg{position:absolute;left:13px;top:12px;color:#9aa6c7}
 .count{margin:0 12px;min-height:18px;font-size:12.5px;color:var(--mint)}
-.nav p{margin:14px 10px 4px;font-size:12.5px;font-weight:600;color:#8f8c83}
-.nav a{display:flex;align-items:center;gap:11px;min-height:40px;padding:6px 10px;border-radius:10px;color:#d8d5cc;text-decoration:none;font-size:14.5px;line-height:1.3}
-.nav a svg{width:18px;height:18px;color:#9b988e}
-.nav a:hover{background:#22221f;color:#fff}
-.nav a[aria-current=true]{background:#2b2b28;color:#fff}.nav a[aria-current=true] svg{color:var(--mint)}
+.nav p{margin:14px 10px 4px;font-size:12.5px;font-weight:600;color:#8e9ab8}
+.nav a{display:flex;align-items:center;gap:11px;min-height:40px;padding:6px 10px;border-radius:10px;color:#d5dcef;text-decoration:none;font-size:14.5px;line-height:1.3}
+.nav a svg{width:18px;height:18px;color:#9aa6c7}
+.nav a:hover{background:#1b2b57;color:#fff}
+.nav a[aria-current=true]{background:#465bff;color:#fff}.nav a[aria-current=true] svg{color:#fff}
 .nav a.hide{display:none}
 main{width:100%;max-width:940px;padding:34px clamp(16px,4.5vw,52px) 72px}
 h1{font-size:clamp(34px,4.8vw,50px);line-height:1.05;letter-spacing:-.025em;margin:0 0 14px;text-wrap:balance}
 .lead{font-size:18px;color:var(--ink2);max-width:62ch;margin:0 0 26px}
 .stage{position:relative;margin:0 0 20px;padding-bottom:7%}
-.stage .desk{display:block;width:89%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 18px 50px rgba(20,20,19,.14)}
-.stage .phone{position:absolute;right:0;bottom:0;width:23%;height:auto;border-radius:24px;border:6px solid #141413;background:#141413;box-shadow:0 20px 44px rgba(20,20,19,.3)}
+.stage .desk{display:block;width:89%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 18px 50px rgba(20,32,63,.14)}
+.stage .phone{position:absolute;right:0;bottom:0;width:23%;height:auto;border-radius:24px;border:6px solid #121c3d;background:#121c3d;box-shadow:0 20px 44px rgba(20,32,63,.3)}
 .legend{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;color:var(--ink2);font-size:14.5px;margin:0 0 6px}
 .legend span{display:inline-flex;gap:8px;align-items:center}
 .mk,.n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:700;flex:none;line-height:1}
@@ -67,13 +67,14 @@ h3{font-size:17px;line-height:1.35;margin:0 0 10px}
 .mh{display:flex;gap:16px;align-items:flex-start;margin:0 0 16px}
 .mh .ic{width:48px;height:48px;border-radius:14px;background:var(--soft);display:grid;place-items:center;flex:none;margin-top:2px}
 .mh .ic svg{width:23px;height:23px}
+.mh .ic,.flow .ic{color:var(--acc)}
 .mh p{margin:0;color:var(--ink2);font-size:16.5px;max-width:66ch}
 .shot{margin:18px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh)}
 .bar{display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;background:var(--soft);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden}
-.bar i{width:9px;height:9px;border-radius:50%;background:#d6d2c4;flex:none}.bar span{margin-left:8px;overflow:hidden;text-overflow:ellipsis}
-.shot button{display:block;position:relative;width:100%;padding:0;border:0;background:#FAF9F5;cursor:zoom-in}
+.bar i{width:9px;height:9px;border-radius:50%;background:#d5dbe8;flex:none}.bar span{margin-left:8px;overflow:hidden;text-overflow:ellipsis}
+.shot button{display:block;position:relative;width:100%;padding:0;border:0;background:#f5f7fc;cursor:zoom-in}
 .shot img{display:block;width:100%;height:auto}
-.shot button::after{content:"Ampliar";position:absolute;right:10px;bottom:10px;padding:4px 10px;border-radius:999px;background:rgba(20,20,19,.78);color:#fff;font:600 12px/1.4 Inter,system-ui,sans-serif;opacity:.0;transition:opacity .15s}
+.shot button::after{content:"Ampliar";position:absolute;right:10px;bottom:10px;padding:4px 10px;border-radius:999px;background:rgba(18,28,61,.82);color:#fff;font:600 12px/1.4 Inter,system-ui,sans-serif;opacity:.0;transition:opacity .15s}
 .shot button:hover::after,.shot button:focus-visible::after{opacity:1}
 figcaption{padding:10px 14px;font-size:14px;color:var(--ink2);border-top:1px solid var(--line)}
 .narrow{max-width:420px}
@@ -113,10 +114,10 @@ ol.steps .m .n{background:var(--lav);border-color:var(--lav);color:#fff}
 #none{margin-top:28px}
 footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)}
 dialog{padding:0;border:0;background:transparent;max-width:96vw;max-height:94vh;overflow:visible}
-dialog::backdrop{background:rgba(12,12,11,.8)}
-dialog .wrap{max-width:min(1440px,96vw);max-height:90vh;overflow:auto;border-radius:12px;background:#FAF9F5}
+dialog::backdrop{background:rgba(10,15,31,.82)}
+dialog .wrap{max-width:min(1440px,96vw);max-height:90vh;overflow:auto;border-radius:12px;background:#f5f7fc}
 dialog img{display:block;width:100%;height:auto}
-dialog .x{position:absolute;top:-14px;right:-6px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#141413;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+dialog .x{position:absolute;top:-14px;right:-6px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#14203f;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 @media (max-width:1100px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}.flow li:nth-child(3)::after{display:none}}
 @media (max-width:899px){
  .app{display:block}
@@ -125,7 +126,7 @@ dialog .x{position:absolute;top:-14px;right:-6px;width:44px;height:44px;border-r
  .nav{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 4px 6px;scrollbar-width:none}
  .nav::-webkit-scrollbar{display:none}
  .nav p{display:none}
- .nav a{flex:none;white-space:nowrap;background:#22221f;scroll-snap-align:start}
+ .nav a{flex:none;white-space:nowrap;background:#1b2b57;scroll-snap-align:start}
  main{padding-top:26px}
 }
 @media (max-width:760px){.two,.roles,.errs,.glo{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr)}.flow a{flex-direction:row;align-items:center;gap:12px}.flow a>div{display:flex;flex-direction:column}.flow li::after{display:none}.narrow{max-width:none}}
@@ -222,7 +223,7 @@ dialog .x{position:absolute;top:-14px;right:-6px;width:44px;height:44px;border-r
   <img class="phone" src="/guia/img/celular.webp" width="780" height="1688" alt="El mismo Inicio en el celular.">
  </div>
  <div class="legend">
-  <span><b class="mk">1</b> Los números morados en las capturas son los pasos que explica el texto.</span>
+  <span><b class="mk">1</b> Los números naranja en las capturas son los pasos que explica el texto.</span>
   <span>Toca una captura para verla grande.</span>
  </div>
  <p class="legend">Las capturas son de Comercializadora Caribe SAS, una empresa de prueba con datos ficticios.</p>
