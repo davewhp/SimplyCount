@@ -10,7 +10,7 @@ const inter = localFont({
   variable: "--font-inter",
 });
 
-// Space Grotesk (licencia SIL OFL 1.1, ver app/fonts/OFL-space-grotesk.txt): títulos de la página de inicio
+// Space Grotesk (licencia SIL OFL 1.1, ver app/fonts/OFL-space-grotesk.txt): títulos de la app y de la página de inicio
 const grotesk = localFont({
   src: "./fonts/space-grotesk-latin-wght-normal.woff2",
   weight: "300 700",

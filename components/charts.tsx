@@ -165,7 +165,7 @@ export function LineAreaChart({
         >
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
+              <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} strokeDasharray={t === 0 ? undefined : "3 5"} />
               <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={AXIS}>
                 {axisFormat(t)}
               </text>
@@ -242,7 +242,7 @@ export function GroupedColumns({
     const y0 = y(v);
     const h = M.top + plotH - y0;
     if (h <= 0) return "";
-    const r = Math.min(4, barW / 2, h);
+    const r = Math.min(6, barW / 2, h);
     return `M${x0},${y0 + h} L${x0},${y0 + r} Q${x0},${y0} ${x0 + r},${y0} L${x0 + barW - r},${y0} Q${x0 + barW},${y0} ${x0 + barW},${y0 + r} L${x0 + barW},${y0 + h} Z`;
   };
 
@@ -274,7 +274,7 @@ export function GroupedColumns({
           >
             {ticks.map((t) => (
               <g key={t}>
-                <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
+                <line x1={M.left} x2={M.left + plotW} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} strokeDasharray={t === 0 ? undefined : "3 5"} />
                 <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={AXIS}>
                   {axisFormat(t)}
                 </text>
