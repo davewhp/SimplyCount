@@ -10,6 +10,14 @@ const inter = localFont({
   variable: "--font-inter",
 });
 
+// Space Grotesk (licencia SIL OFL 1.1, ver app/fonts/OFL-space-grotesk.txt): títulos de la página de inicio
+const grotesk = localFont({
+  src: "./fonts/space-grotesk-latin-wght-normal.woff2",
+  weight: "300 700",
+  display: "swap",
+  variable: "--font-grotesk",
+});
+
 export const metadata: Metadata = {
   title: "SimplyCount",
   description: "Sistema contable multiempresa",
@@ -17,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${inter.variable} h-full antialiased`}>
+    <html lang="es" className={`${inter.variable} ${grotesk.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
