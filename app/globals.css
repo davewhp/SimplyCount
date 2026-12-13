@@ -5,6 +5,7 @@
 
 @theme inline {
   --font-sans: var(--font-inter), "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), system-ui, sans-serif;
 }
 
 /* Mensajes y textos de apoyo con los tonos del sistema (las pantallas usan estas clases de Tailwind) */
@@ -47,9 +48,11 @@
   --sc-cell-line: #eceff6;
   --sc-r-sm: 8px;
   --sc-r: 10px;
-  --sc-r-lg: 14px;
-  --sc-shadow: 0 1px 2px rgba(20, 32, 63, 0.04), 0 6px 20px rgba(20, 32, 63, 0.06);
-  --sc-shadow-lg: 0 14px 36px rgba(20, 32, 63, 0.18);
+  --sc-r-lg: 16px;
+  --sc-shadow: 0 1px 2px rgba(20, 32, 63, 0.04), 0 8px 24px -12px rgba(20, 32, 63, 0.12);
+  --sc-shadow-lg: 0 18px 44px -12px rgba(20, 32, 63, 0.26);
+  --sc-display: var(--font-grotesk), var(--font-inter), system-ui, sans-serif;
+  --sc-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --sc-ring: 0 0 0 3px rgba(70, 91, 255, 0.3);
   /* Nombres anteriores que aún usan algunas pantallas */
   --navy: var(--sc-ink);
@@ -67,10 +70,11 @@ body {
 
 /* Un solo tamaño para los títulos de página, aunque la página traiga otra clase */
 h1 {
-  font-size: 1.75rem;
-  line-height: 1.2;
+  font-family: var(--sc-display);
+  font-size: 1.85rem;
+  line-height: 1.15;
   font-weight: 700;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.03em;
   color: var(--sc-ink);
 }
 
@@ -108,27 +112,37 @@ input[type="radio"] {
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.12s ease;
+    box-shadow 0.18s ease,
+    transform 0.18s var(--sc-ease);
 }
 .sc-btn {
   background: #ffffff;
   border-color: var(--sc-line-2);
   color: var(--sc-ink);
+  box-shadow: 0 1px 2px rgba(20, 32, 63, 0.05);
 }
 .sc-btn:hover:not(:disabled) {
-  background: var(--sc-bg);
-  border-color: #c5cde0;
+  background: #ffffff;
+  border-color: #b9c2d8;
+  box-shadow: 0 6px 14px -6px rgba(20, 32, 63, 0.18);
+  transform: translateY(-1px);
 }
 .sc-btn-primary {
-  background: var(--sc-indigo);
+  background: linear-gradient(180deg, #5468ff, var(--sc-indigo));
+  border-color: #3f53f0;
   color: #ffffff;
   box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 1px 2px rgba(70, 91, 255, 0.3),
-    0 6px 14px rgba(70, 91, 255, 0.22);
+    0 8px 18px -6px rgba(70, 91, 255, 0.45);
 }
 .sc-btn-primary:hover:not(:disabled) {
-  background: var(--sc-indigo-hover);
+  background: linear-gradient(180deg, #4a5ef8, var(--sc-indigo-hover));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(70, 91, 255, 0.3),
+    0 12px 24px -8px rgba(70, 91, 255, 0.55);
+  transform: translateY(-1px);
 }
 .sc-btn-tonal {
   background: var(--sc-indigo-50);
@@ -136,6 +150,7 @@ input[type="radio"] {
 }
 .sc-btn-tonal:hover:not(:disabled) {
   background: var(--sc-indigo-100);
+  transform: translateY(-1px);
 }
 .sc-btn-ghost {
   background: transparent;
@@ -171,7 +186,8 @@ input[type="radio"] {
 .sc-btn-primary:active:not(:disabled),
 .sc-btn-warn:active:not(:disabled),
 .sc-btn-tonal:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(0) scale(0.98);
+  box-shadow: none;
 }
 .sc-btn:disabled,
 .sc-btn-primary:disabled,
@@ -190,15 +206,20 @@ textarea.sc-input {
   min-height: 40px;
   border: 1px solid var(--sc-line-2);
   border-radius: var(--sc-r);
-  background: #ffffff;
+  background: #fbfcfe;
   padding: 0.45rem 0.75rem;
   font-size: 0.92rem;
   color: var(--sc-ink);
   transition:
     border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+.sc-input:hover:not(:disabled):not(:focus) {
+  border-color: #b9c2d8;
 }
 .sc-input:focus {
+  background: #ffffff;
   outline: none;
   border-color: var(--sc-indigo);
   box-shadow: var(--sc-ring);
@@ -241,6 +262,7 @@ textarea.sc-input {
   font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
 }
 .sc-tag svg {
   flex-shrink: 0;
@@ -367,8 +389,12 @@ textarea.sc-input {
 .sc-side {
   width: 256px;
   flex-shrink: 0;
-  background: var(--sc-navy);
+  background:
+    radial-gradient(420px 260px at 0% 0%, rgba(70, 91, 255, 0.28), transparent 70%),
+    radial-gradient(360px 240px at 100% 100%, rgba(22, 199, 162, 0.1), transparent 70%),
+    linear-gradient(180deg, #14204a 0%, var(--sc-navy) 45%, #0e1632 100%);
   color: #c3cbe0;
+  border-right: 1px solid rgba(255, 255, 255, 0.04);
 }
 .sc-side-inner {
   position: sticky;
@@ -395,14 +421,16 @@ textarea.sc-input {
   gap: 0.65rem;
   padding: 0 0.4rem;
   color: #ffffff;
-  font-size: 1.05rem;
+  font-family: var(--sc-display);
+  font-size: 1.12rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   line-height: 1.2;
   text-decoration: none;
 }
 .sc-side-brand small {
   display: block;
+  font-family: var(--font-inter), system-ui, sans-serif;
   font-size: 0.72rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -423,13 +451,14 @@ textarea.sc-input {
   gap: 2px;
 }
 .sc-nav a {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   min-height: 40px;
   padding: 0.45rem 0.75rem;
   border-radius: var(--sc-r);
-  color: #c3cbe0;
+  color: #b9c2da;
   font-size: 0.9rem;
   font-weight: 500;
   text-decoration: none;
@@ -437,14 +466,35 @@ textarea.sc-input {
     background-color 0.15s ease,
     color 0.15s ease;
 }
+.sc-nav a svg {
+  color: #8f9bc4;
+  transition: color 0.15s ease;
+}
 .sc-nav a:hover {
-  background: var(--sc-navy-2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+.sc-nav a:hover svg {
   color: #ffffff;
 }
 .sc-nav a[aria-current="page"] {
-  background: var(--sc-indigo);
+  background: linear-gradient(90deg, rgba(108, 121, 255, 0.32), rgba(108, 121, 255, 0.12));
   color: #ffffff;
-  box-shadow: 0 8px 18px rgba(70, 91, 255, 0.35);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(174, 181, 255, 0.18);
+}
+.sc-nav a[aria-current="page"] svg {
+  color: #7fe0c1;
+}
+.sc-nav a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -0.85rem;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sc-mint);
 }
 .sc-nav-new {
   margin-left: auto;
@@ -461,9 +511,9 @@ textarea.sc-input {
   margin: 0.9rem 0.75rem 0.25rem;
   font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #8e9ab8;
+  color: #7783a6;
 }
 .sc-side :focus-visible {
   outline-color: #ffffff;
@@ -480,14 +530,16 @@ textarea.sc-input {
   padding: 0.65rem 0.75rem;
   border: 0;
   border-radius: var(--sc-r-lg);
-  background: var(--sc-navy-2);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   color: #ffffff;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.15s ease;
 }
 .sc-user-btn:hover {
-  background: var(--sc-navy-3);
+  background: rgba(255, 255, 255, 0.1);
 }
 .sc-user-btn > span:nth-child(2) {
   flex: 1;
@@ -513,7 +565,7 @@ textarea.sc-input {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--sc-indigo);
+  background: linear-gradient(135deg, #6c79ff, #16c7a2);
   color: #ffffff;
   font-size: 0.82rem;
   font-weight: 700;
@@ -524,6 +576,10 @@ textarea.sc-input {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  background:
+    radial-gradient(900px 320px at 85% -80px, rgba(70, 91, 255, 0.07), transparent 70%),
+    radial-gradient(700px 280px at 10% -120px, rgba(22, 199, 162, 0.05), transparent 70%);
+  background-repeat: no-repeat;
 }
 .sc-topbar,
 .sc-page {
@@ -570,9 +626,11 @@ textarea.sc-input {
   color: var(--sc-ink);
   box-shadow: var(--sc-shadow);
   cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.18s var(--sc-ease), box-shadow 0.18s ease;
 }
 .sc-round-btn:hover {
   border-color: var(--sc-indigo-200);
+  transform: translateY(-1px);
 }
 .sc-badge {
   position: absolute;
@@ -607,9 +665,11 @@ textarea.sc-input {
   font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.18s var(--sc-ease);
 }
 .sc-company:hover {
   border-color: var(--sc-indigo-200);
+  transform: translateY(-1px);
 }
 .sc-company > span {
   overflow: hidden;
@@ -718,8 +778,11 @@ textarea.sc-input {
 .sc-main[data-icon] .sc-page > header:first-of-type::before {
   width: 46px;
   height: 46px;
-  border-radius: 12px;
-  background: var(--sc-indigo-50);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #ffffff, var(--sc-indigo-50));
+  box-shadow:
+    inset 0 0 0 1px var(--sc-indigo-100),
+    0 6px 16px -8px rgba(70, 91, 255, 0.45);
 }
 .sc-main[data-icon] .sc-page > header:first-of-type::after {
   left: 11px;
@@ -739,7 +802,8 @@ textarea.sc-input {
   padding: 4px;
   border: 1px solid var(--sc-line);
   border-radius: 999px;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(8px);
   box-shadow: var(--sc-shadow);
   overflow-x: auto;
   scrollbar-width: none;
@@ -769,8 +833,9 @@ textarea.sc-input {
   color: var(--sc-ink);
 }
 .sc-subnav a[aria-current="page"] {
-  background: var(--sc-indigo);
+  background: var(--sc-ink);
   color: #ffffff;
+  box-shadow: 0 6px 14px -6px rgba(20, 32, 63, 0.5);
 }
 
 /* Tablas: líneas entre filas y columnas, encabezado crema (fijo al bajar en pantallas grandes),
@@ -780,13 +845,13 @@ table {
   border-spacing: 0;
 }
 th {
-  padding: 0.55rem 0.7rem;
-  background: var(--sc-row);
-  border-bottom: 1px solid var(--sc-line-2);
-  color: var(--sc-ink-2);
-  font-size: 0.7rem;
+  padding: 0.65rem 0.75rem;
+  background: #f7f8fc;
+  border-bottom: 1px solid var(--sc-line);
+  color: var(--sc-ink-3);
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.07em;
   line-height: 1.3;
   text-transform: uppercase;
   text-wrap: balance;
@@ -799,18 +864,18 @@ thead th:last-child {
   border-top-right-radius: var(--sc-r-sm);
 }
 td {
-  padding: 0.6rem 0.7rem;
+  padding: 0.68rem 0.75rem;
   border-bottom: 1px solid var(--sc-cell-line);
 }
 th + th,
 td + td {
-  border-left: 1px solid var(--sc-cell-line);
+  border-left: 1px solid #f2f4f9;
 }
 tbody tr > td {
   transition: background-color 0.15s ease;
 }
 tbody tr:hover > td {
-  background: #f4f6fc;
+  background: #f5f7ff;
 }
 td.text-right,
 .sc-balance-figures strong {
@@ -1583,9 +1648,10 @@ header.sc-head-row > :first-child,
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 50%;
+  border-radius: 12px;
   background: var(--sc-indigo-50);
   color: var(--sc-indigo);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
 }
 .sc-stat[data-tone="mint"] .sc-stat-icon {
   background: var(--sc-mint-50);
@@ -2973,6 +3039,37 @@ a.sc-item-card:hover {
   background: #fff6e8;
   border-color: #f6dcb0;
   color: #7a4a00;
+}
+
+/* ---------------------------------------------------------------- Acabado de las pantallas internas */
+/* Títulos de tarjetas en la letra de la marca; cada indicador lleva una luz suave de su color arriba */
+.sc-page h2 {
+  font-family: var(--sc-display);
+  letter-spacing: -0.015em;
+}
+.sc-stat {
+  background:
+    radial-gradient(120% 70px at 0% 0%, color-mix(in srgb, var(--sc-stat-tone, var(--sc-indigo)) 9%, transparent), transparent 80%),
+    #ffffff;
+}
+.sc-stat[data-tone="mint"] { --sc-stat-tone: var(--sc-mint); }
+.sc-stat[data-tone="coral"] { --sc-stat-tone: var(--sc-coral); }
+.sc-stat[data-tone="lav"] { --sc-stat-tone: var(--sc-lav); }
+.sc-card,
+.sc-stat {
+  border-color: #e4e8f1;
+}
+/* Sin movimiento en los botones si el equipo lo pide */
+@media (prefers-reduced-motion: reduce) {
+  .sc-btn,
+  .sc-btn-primary,
+  .sc-btn-tonal,
+  .sc-btn-warn,
+  .sc-round-btn,
+  .sc-company {
+    transition: none;
+    transform: none !important;
+  }
 }
 
 /* ---------------------------------------------------------------- Página de inicio pública */
