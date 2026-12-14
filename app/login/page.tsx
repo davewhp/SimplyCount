@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import LogoMark from "@/components/logo";
+import { PRECIOS_URL } from "@/lib/planes";
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -30,6 +31,9 @@ function emailReturn(search: string): { ok?: string; error?: string } {
 
 // Errores al crear la cuenta o reenviar el correo, en palabras claras
 function emailErrorText(code: string | undefined, detail: string) {
+  // La base rechaza el registro sin plan ni invitación (migración 0034)
+  if (detail.includes("SIMPLY_SIN_PLAN") || detail.toLowerCase().includes("database error saving new user"))
+    return "Para crear una cuenta nueva primero elige tu plan en ecosimply.vercel.app/precios. Si te invitaron a una empresa, usa el mismo correo al que llegó la invitación.";
   switch (code) {
     case "over_email_send_rate_limit":
       return "Se enviaron muchos correos en poco tiempo. Espera unos minutos e intenta de nuevo.";
@@ -295,7 +299,14 @@ export default function LoginPage() {
             <>
               <h1 className="sc-login-title">Crear cuenta</h1>
               <p className="sc-login-sub">
-                Usa un correo al que tengas acceso. La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.
+                <strong>¿Cuenta nueva?</strong> Primero elige tu plan: empiezas con 14 días gratis.{" "}
+                <a href={PRECIOS_URL} className="font-semibold underline">
+                  Ver planes
+                </a>
+              </p>
+              <p className="sc-login-sub">
+                ¿Te invitaron a una empresa? Crea tu cuenta aquí con el mismo correo de la invitación. La contraseña debe tener al menos{" "}
+                {MIN_PASSWORD_LENGTH} caracteres.
               </p>
               <form onSubmit={handleSignUp}>
                 <UnderlineField
