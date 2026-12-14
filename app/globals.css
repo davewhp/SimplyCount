@@ -3232,6 +3232,20 @@ a.sc-item-card:hover {
 .lp-price { margin-top: 18px; font-size: 52px; font-weight: 700; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .lp-price small { font-family: var(--font-inter), system-ui, sans-serif; font-size: 16px; color: var(--lp-ink-3); font-weight: 500; letter-spacing: 0; }
 .lp-muted { color: var(--lp-ink-3); margin: 6px 0 0; }
+.lp-plans4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.lp-plan4 { display: flex; flex-direction: column; align-items: flex-start; }
+.lp-plan4 .lp-price { font-size: 36px; }
+.lp-plan4 .lp-price small { display: block; margin-top: 4px; }
+.lp-plan4 .lp-muted { font-size: 14px; }
+.lp-plan4-para { margin: 14px 0 0; font-size: 15.5px; line-height: 1.45; }
+.lp-plan4 .lp-plan-cta { margin-top: auto; padding-top: 0; align-self: stretch; justify-content: center; }
+.lp-plan4-para { flex: 1 0 auto; padding-bottom: 24px; }
+.lp-btn-ghost { background: #fff; border-color: var(--lp-line); color: var(--lp-ink) !important; }
+.lp-btn-ghost:hover { border-color: #465bff; }
+.lp-plans4-pie { margin-top: 18px; text-align: center; }
+.lp-plans4-pie a { color: #2f3fc0; text-decoration: underline; }
+@media (max-width: 1080px) { .lp-plans4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .lp-plans4 { grid-template-columns: 1fr; } }
 .lp-plan-side { display: flex; flex-direction: column; align-items: flex-start; }
 .lp-plan-side .lp-soon { align-self: stretch; }
 .lp-plan-side .lp-soon { margin-top: auto; padding-top: 24px; }

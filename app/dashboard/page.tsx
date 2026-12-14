@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { PLAN } from "@/lib/planes";
-import { money } from "@/lib/format";
+import { PLAN, PRECIOS_URL } from "@/lib/planes";
 import EmptyState from "@/components/empty-state";
 import CompanyProfitability from "@/components/company-profitability";
 
@@ -131,10 +130,12 @@ export default function DashboardPage() {
           <p className="text-sm">
             Empresas en uso: <strong>{quota.used}</strong> de <strong>{quota.allowed}</strong> permitidas en tu cuenta.
           </p>
-          {quota.allowed < 3 && (
+          {quota.allowed < PLAN.maxCompanies && (
             <p className="text-sm text-gray-700">
-              Cada empresa adicional cuesta <strong>{money(PLAN.extraCompany)} COP</strong>, pago único. Máximo {PLAN.maxCompanies} empresas por cuenta. El
-              cobro en línea se activa próximamente.
+              ¿Llevas varias empresas? Con el plan Contador tienes hasta {PLAN.maxCompanies} en una cuenta.{" "}
+              <a href={PRECIOS_URL} className="font-semibold underline">
+                Ver planes
+              </a>
             </p>
           )}
         </section>

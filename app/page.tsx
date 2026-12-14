@@ -4,7 +4,7 @@ import Link from "next/link";
 import LogoMark from "@/components/logo";
 import { Icon, type IconName } from "@/components/icons";
 import { money } from "@/lib/format";
-import { MONTHLY_EQUIVALENT, PLAN } from "@/lib/planes";
+import { PLAN, PLANES, PRECIOS_URL, cuentaUrl, mesConAnual } from "@/lib/planes";
 import ContactForm from "./contacto-form";
 
 export const metadata: Metadata = {
@@ -349,52 +349,25 @@ export default function Home() {
           <div className="lp-wrap">
             <span className="lp-kicker">Planes</span>
             <h2>Un precio claro, sin cobros por usuario</h2>
-            <p className="lp-lead">Un solo plan con todos los módulos. Pagas una vez al año.</p>
-            <div className="lp-plans">
-              <div className="lp-card lp-pad lp-plan-main">
-                <span className="lp-over lp-over-plain">Plan anual</span>
-                <div className="lp-price">
-                  {money(PLAN.annual)} <small>al año</small>
-                </div>
-                <p className="lp-muted">Equivale a {money(MONTHLY_EQUIVALENT)} al mes.</p>
-                <ul className="lp-list">
-                  <li>
-                    <Check />1 empresa incluida
-                  </li>
-                  <li>
-                    <Check />
-                    Usuarios ilimitados con roles (dueño, contador, solo lectura)
-                  </li>
-                  <li>
-                    <Check />
-                    Todos los módulos: ventas, compras, inventario, nómina, tesorería, impuestos e informes
-                  </li>
-                  <li>
-                    <Check />
-                    Verificación en dos pasos
-                  </li>
-                </ul>
-                <a href="#contacto" className="lp-btn lp-btn-primary lp-btn-lg lp-plan-cta">
-                  Pide tu demo
-                  <Icon name="arrow-right" size={18} />
-                </a>
-              </div>
-              <div className="lp-card lp-pad lp-plan-side">
-                <span className="lp-over lp-over-mint">Empresa adicional</span>
-                <div className="lp-price">
-                  {money(PLAN.extraCompany)} <small>pago único</small>
-                </div>
-                <p className="lp-muted">Por cada empresa que agregues a tu cuenta, hasta {PLAN.maxCompanies} empresas.</p>
-                <div className="lp-soon">
-                  <div className="lp-soon-box">
-                    <span className="lp-check" aria-hidden="true">
-                      <Icon name="clock" size={20} />
-                    </span>
-                    Facturación electrónica DIAN: muy pronto
+            <p className="lp-lead">Paga por 3 meses, 6 meses o 1 año. Con el año, 2 meses te salen gratis. Prueba 14 días sin tarjeta.</p>
+            <div className="lp-plans4">
+              {PLANES.map((p) => (
+                <div key={p.id} className={`lp-card lp-pad lp-plan4${"destacado" in p ? " lp-plan-main" : ""}`}>
+                  <span className={`lp-over ${"destacado" in p ? "lp-over-plain" : "lp-over-mint"}`}>{p.nombre}</span>
+                  <div className="lp-price">
+                    {money(mesConAnual(p.mes))} <small>al mes</small>
                   </div>
+                  <p className="lp-muted">Pagando el año. Por 3 o 6 meses: {money(p.mes)} al mes.</p>
+                  <p className="lp-plan4-para">{p.para}</p>
+                  <a href={cuentaUrl(p.id)} className={`lp-btn ${"destacado" in p ? "lp-btn-primary" : "lp-btn-ghost"} lp-plan-cta`}>
+                    Probar 14 días gratis
+                  </a>
                 </div>
-              </div>
+              ))}
             </div>
+            <p className="lp-muted lp-plans4-pie">
+              Precios en pesos, antes de IVA. <a href={PRECIOS_URL}>Ver todos los precios de las herramientas Simply</a>
+            </p>
           </div>
         </section>
 
